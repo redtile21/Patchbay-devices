@@ -14,7 +14,7 @@ work on their own. Version 0.9.1; the user guide is [EB BlackStrip/README.md](EB
 
 | Device | Type | What it does | Preview |
 | --- | --- | --- | --- |
-| [EB BlackStrip](Bitwig-6.1.7/EB%20BlackStrip.bwdevice) | Container | Channel strip: six slots that each hold an EB unit, a character stage, A/B, strip-wide 2x oversampling, loudness metering and automatic gain match. Needs the mod EB Strip Console. | [Preview](previews/eb-blackstrip.png) |
+| [EB BlackStrip](Bitwig-6.1.7/EB%20BlackStrip.bwdevice) | Audio FX | Channel strip: six slots that each hold an EB unit, a character stage, A/B, strip-wide 2x oversampling, loudness metering and automatic gain match. Needs the mod EB Strip Console. | [Preview](previews/eb-blackstrip.png) |
 | [EB Gain](Bitwig-6.1.7/EB%20Gain.bwdevice) | Audio FX | Gain, pan, width, polarity per channel, mono check. | [Preview](previews/eb-gain.png) |
 | [EB EQ](Bitwig-6.1.7/EB%20EQ.bwdevice) | Audio FX | High-pass and low-pass, four bands (shelf or bell), Clean, Console and Passive modes, Air shelf, spectrum behind the curve. | [Preview](previews/eb-eq.png) |
 | [EB Compressor](Bitwig-6.1.7/EB%20Compressor.bwdevice) | Audio FX | VCA, Opto, FET and Vari-Mu modes, knee, makeup, mix, sidechain high-pass, stereo link, Peak or RMS detector. | [Preview](previews/eb-compressor.png) |
