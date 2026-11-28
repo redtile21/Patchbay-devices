@@ -24,7 +24,7 @@ work on their own. Version 0.9.1; the user guide is [EB BlackStrip/README.md](EB
 | [EB De-esser](Bitwig-6.1.7/EB%20De-esser.bwdevice) | Audio FX | Split or wide de-essing, with the spectrum and the response on top. | [Preview](previews/eb-de-esser.png) |
 | [EB Transient](Bitwig-6.1.7/EB%20Transient.bwdevice) | Audio FX | Attack and sustain shaping, Fast, Medium or Slow. | [Preview](previews/eb-transient.png) |
 | [EB Clipper](Bitwig-6.1.7/EB%20Clipper.bwdevice) | Audio FX | Ceiling, softness, tilt, Delta (hear what is removed), auto gain, 2x oversampling. | [Preview](previews/eb-clipper.png) |
-| [EB Visualizer](Bitwig-6.1.7/EB%20Visualizer.bwdevice) | Analyzer | Spectrum, scrolling waveform, level history and a stereo field of eight bands with a correlation bar. | [Preview](previews/eb-visualizer.png) |
+| [EB Visualizer](Bitwig-6.1.7/EB%20Visualizer.bwdevice) | Audio FX | Spectrum, scrolling waveform, level history and a stereo field of eight bands with a correlation bar. | [Preview](previews/eb-visualizer.png) |
 
 ## Installing
 
