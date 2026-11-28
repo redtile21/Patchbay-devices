@@ -1,27 +1,46 @@
 # Patchbay devices
 
-Native (Nitro) devices for Bitwig Studio, loaded with [Patchbay](https://github.com/redtile21/patchbay-mods)'s
+Native (Nitro) devices for Bitwig Studio, loaded with [Patchbay](https://github.com/shaboogen-dev/Patchbay)'s
 **Nitro Devices** framework. The companion mods and the source the devices are built from live in
 [patchbay-mods](https://github.com/redtile21/patchbay-mods).
 
-| Pack | Version | What it is | Download |
-|---|---|---|---|
-| [EB BlackStrip](EB%20BlackStrip/) | 0.9.0 | Channel strip: six swappable slots, nine processing units, character stage, loudness metering and gain match, plus EB Visualizer. Needs the mod **EB Strip Console**. | [EB-BlackStrip-0.9.0.zip](releases/EB-BlackStrip-0.9.0.zip) |
-
 ![EB BlackStrip](EB%20BlackStrip/images/strip.png)
 
-## Installing a pack
+## Devices
 
-1. Download the pack's ZIP and unpack it somewhere permanent (or clone this repository).
-2. In Patchbay, open **Device Folders** under Tools and add the pack's `Devices` folder. Make sure the framework
-   **Nitro Devices** is ticked.
-3. If the pack has presets, copy its `Presets/<pack>` folder into your Bitwig library's presets folder
-   (`~/Documents/Bitwig Studio/Library/Presets/` by default).
-4. Install the pack's companion mod, if it has one (see the pack's README), then press **Load** in Patchbay.
+Built for and tested with Bitwig Studio 6.1.7 on macOS (folder `Bitwig-6.1.7`). EB BlackStrip needs the mod
+**Devices: EB Strip Console** for its slot dropdowns, macro knobs, A/B and expanded view; the units and EB Visualizer
+work on their own. Version 0.9.1; the user guide is [EB BlackStrip/README.md](EB%20BlackStrip/README.md).
 
-Each pack's README lists the Bitwig versions it was built and tested with. EB BlackStrip 0.9.0: Bitwig Studio 6.1.7
-on macOS. Its mod, `eb-strip-console-0.9.0.zip`, is in
-[patchbay-mods/channel-strip/releases](https://github.com/redtile21/patchbay-mods/tree/main/channel-strip/releases).
+| Device | Type | What it does | Preview |
+| --- | --- | --- | --- |
+| [EB BlackStrip](Bitwig-6.1.7/EB%20BlackStrip.bwdevice) | Container | Channel strip: six slots that each hold an EB unit, a character stage, A/B, strip-wide 2x oversampling, loudness metering and automatic gain match. Needs the mod EB Strip Console. | [Preview](previews/eb-blackstrip.png) |
+| [EB Gain](Bitwig-6.1.7/EB%20Gain.bwdevice) | Audio FX | Gain, pan, width, polarity per channel, mono check. | [Preview](previews/eb-gain.png) |
+| [EB EQ](Bitwig-6.1.7/EB%20EQ.bwdevice) | Audio FX | High-pass and low-pass, four bands (shelf or bell), Clean, Console and Passive modes, Air shelf, spectrum behind the curve. | [Preview](previews/eb-eq.png) |
+| [EB Compressor](Bitwig-6.1.7/EB%20Compressor.bwdevice) | Audio FX | VCA, Opto, FET and Vari-Mu modes, knee, makeup, mix, sidechain high-pass, stereo link, Peak or RMS detector. | [Preview](previews/eb-compressor.png) |
+| [EB Saturation](Bitwig-6.1.7/EB%20Saturation.bwdevice) | Audio FX | Tape, Tube, Soft and Hard Clip, Transformer, Console, Exciter and two diode types, with tone, mix, auto gain and 2x oversampling. | [Preview](previews/eb-saturation.png) |
+| [EB Limiter](Bitwig-6.1.7/EB%20Limiter.bwdevice) | Audio FX | Transparent, Punchy and Loud modes, ceiling, lookahead, stereo link, auto release, true peak. | [Preview](previews/eb-limiter.png) |
+| [EB Gate](Bitwig-6.1.7/EB%20Gate.bwdevice) | Audio FX | Gate or expander with range, hysteresis, hold and sidechain high-pass. | [Preview](previews/eb-gate.png) |
+| [EB De-esser](Bitwig-6.1.7/EB%20De-esser.bwdevice) | Audio FX | Split or wide de-essing, with the spectrum and the response on top. | [Preview](previews/eb-de-esser.png) |
+| [EB Transient](Bitwig-6.1.7/EB%20Transient.bwdevice) | Audio FX | Attack and sustain shaping, Fast, Medium or Slow. | [Preview](previews/eb-transient.png) |
+| [EB Clipper](Bitwig-6.1.7/EB%20Clipper.bwdevice) | Audio FX | Ceiling, softness, tilt, Delta (hear what is removed), auto gain, 2x oversampling. | [Preview](previews/eb-clipper.png) |
+| [EB Visualizer](Bitwig-6.1.7/EB%20Visualizer.bwdevice) | Analyzer | Spectrum, scrolling waveform, level history and a stereo field of eight bands with a correlation bar. | [Preview](previews/eb-visualizer.png) |
+
+## Installing
+
+**With Patchbay Launcher:** add `redtile21/Patchbay-devices` under **Sources → Devices** and install the devices from
+**Devices**. The Launcher adds their folder to Patchbay's Device Folders. For EB BlackStrip, also add
+`redtile21/patchbay-mods` under **Sources → Mods** and install **Devices: EB Strip Console**.
+
+**By hand:** download [EB-BlackStrip-0.9.1.zip](releases/EB-BlackStrip-0.9.1.zip), unpack it somewhere permanent and
+add its `Devices` folder in Patchbay under **Tools → Device Folders**, with the framework **Nitro Devices** ticked.
+Install the mod `eb-strip-console-0.9.1.zip` from
+[patchbay-mods/channel-strip/releases](https://github.com/redtile21/patchbay-mods/tree/main/channel-strip/releases)
+with **Mods → Add Mod…**.
+
+**Presets** (Default, Vocal, Drum Bus, Bass, Acoustic, Mix Bus, Master) aren't handled by the Launcher: copy
+[EB BlackStrip/Presets/EB BlackStrip](EB%20BlackStrip/Presets/EB%20BlackStrip) (also in the ZIP) into your Bitwig
+library's presets folder (`~/Documents/Bitwig Studio/Library/Presets/` by default).
 
 ## License
 
