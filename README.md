@@ -8,9 +8,10 @@ Native (Nitro) devices for Bitwig Studio, loaded with [Patchbay](https://github.
 
 ## Devices
 
-Built for and tested with Bitwig Studio 6.1.7 on macOS (folder `Bitwig-6.1.7`). EB BlackStrip needs the mod
+Built for Bitwig Studio 6.1.7 (folder `Bitwig-6.1.7`) and tested on macOS. They should load on Windows 6.1.7 too (same
+device format and Nitro compiler), but that isn't tested yet. EB BlackStrip needs the mod
 **Devices: EB Strip Console** for its slot dropdowns, macro knobs, A/B and expanded view; the units and EB Visualizer
-work on their own. Version 0.9.1; the user guide is [EB BlackStrip/README.md](EB%20BlackStrip/README.md).
+work on their own. Version 0.9.2; the user guide is [EB BlackStrip/README.md](EB%20BlackStrip/README.md).
 
 | Device | Type | What it does | Preview |
 | --- | --- | --- | --- |
@@ -32,9 +33,9 @@ work on their own. Version 0.9.1; the user guide is [EB BlackStrip/README.md](EB
 **Devices**. The Launcher adds their folder to Patchbay's Device Folders. For EB BlackStrip, also add
 `redtile21/patchbay-mods` under **Sources → Mods** and install **Devices: EB Strip Console**.
 
-**By hand:** download [EB-BlackStrip-0.9.1.zip](releases/EB-BlackStrip-0.9.1.zip), unpack it somewhere permanent and
+**By hand:** download [EB-BlackStrip-0.9.2.zip](releases/EB-BlackStrip-0.9.2.zip), unpack it somewhere permanent and
 add its `Devices` folder in Patchbay under **Tools → Device Folders**, with the framework **Nitro Devices** ticked.
-Install the mod `eb-strip-console-0.9.1.zip` from
+Install the mod `eb-strip-console-0.9.2.zip` from
 [patchbay-mods/channel-strip/releases](https://github.com/redtile21/patchbay-mods/tree/main/channel-strip/releases)
 with **Mods → Add Mod…**.
 
