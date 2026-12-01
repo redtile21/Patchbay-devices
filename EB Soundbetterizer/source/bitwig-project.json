@@ -62,7 +62,7 @@
             "drag",
             "reset"
           ],
-          "defaultNormalized": 0.5
+          "defaultNormalized": 0.3
         },
         {
           "parameter": "DRIVE",
@@ -76,7 +76,7 @@
             "drag",
             "reset"
           ],
-          "defaultNormalized": 0.5
+          "defaultNormalized": 0.4
         },
         {
           "parameter": "MIX",

@@ -12,7 +12,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from halfband import COEFS  # noqa: E402
 
-from modes import MODES, F1, F2, CEIL_DB, SAT_BASE  # noqa: E402
+from modes import MODES, CEIL_DB, SAT_BASE, AMOUNT_FULL, DRIVE_FULL, LIM_DB, LIM_LA, LIM_REL, LIM_MAX  # noqa: E402
 
 K = math.sqrt(2.0)
 
@@ -107,82 +107,98 @@ class Crossover:
 
 
 class Band:
+    """Gain computer with soft knee on a stereo-linked peak level, ballistics on the gain in dB."""
+
     def __init__(self):
         self.gr = 0.0
 
-    def tick(self, v, thr, ratio, att, rel, makeup, sr):
-        lvl = max(abs(v[0]), abs(v[1]))
+    def tick(self, lvl, c, sr):
         x_db = 8.685889638 * math.log(max(1e-6, lvl))
-        over = x_db - thr
-        w = 6.0
+        over = x_db - c["thr"]
+        w = max(c["knee"], 0.01)
+        r = c["ratio"]
         tgt = 0.0
         if 2.0 * over > w:
-            tgt = (1.0 / ratio - 1.0) * over
+            tgt = (1.0 / r - 1.0) * over
         elif 2.0 * over > -w:
             k2 = over + w * 0.5
-            tgt = (1.0 / ratio - 1.0) * k2 * k2 / (2.0 * w)
-        ca = math.exp(-1.0 / (att * 0.001 * sr))
-        cr = math.exp(-1.0 / (rel * 0.001 * sr))
-        c = ca if tgt < self.gr else cr
-        self.gr = c * self.gr + (1.0 - c) * tgt
-        return v * dbgain(self.gr + makeup)
+            tgt = (1.0 / r - 1.0) * k2 * k2 / (2.0 * w)
+        ca = math.exp(-1.0 / (c["att"] * 0.001 * sr))
+        cr = math.exp(-1.0 / (c["rel"] * 0.001 * sr))
+        k = ca if tgt < self.gr else cr
+        self.gr = k * self.gr + (1.0 - k) * tgt
+        return self.gr
 
 
-def settings(mode, amount, drive):
-    """Per-band (thr, ratio, att, rel, makeup+eq, sat gain) plus width and clip gain, as the Nitro computes them."""
-    a = max(0.0, min(1.0, amount / 100.0))
-    dv = max(0.0, min(2.0, drive / 100.0))
-    m = MODES[mode]
-    bands = []
-    for depth, ratio, att, rel, sat, eq in m["bands"]:
-        r = 1.0 + a * (ratio - 1.0)
-        mk = a * depth * (1.0 - 1.0 / r) * 0.5 + a * eq
-        bands.append((-a * depth, r, att, rel, mk, SAT_BASE * dbgain(a * sat * dv)))
-    return bands, a * m["width"], dbgain(a * m["clip"] * dv)
+def lookahead_n(sr):
+    """Limiter lookahead in samples (the gain is a box average over this many samples of a min-hold over as many)."""
+    return max(1, min(LIM_MAX, int(round(LIM_LA * 0.001 * sr))))
 
 
-def process(x, sr, mode=0, amount=50.0, mix=100.0, output=0.0, drive=100.0, match=True, meters=False):
+def scaled(b, a, dv):
+    """A band (or master) setting at Amount a (0..1) and Drive dv (0..2), as the Nitro computes it."""
+    return dict(pre=dbgain(a * b["pre"]), thr=b["thr"], ratio=1.0 + a * (b["ratio"] - 1.0), knee=b["knee"],
+                makeup=a * b["makeup"], post=dbgain(a * b["post"]), sg=SAT_BASE * dbgain(a * b["sat"] * dv),
+                width=max(0.0, 1.0 + a * (b["width"] - 1.0)), att=b["att"], rel=b["rel"])
+
+
+def process(x, sr, mode=0, amount=30.0, mix=100.0, output=0.0, drive=40.0, match=True, meters=False):
     n = len(x)
     y = np.zeros_like(x)
+    md = MODES[mode]
+    a = max(0.0, min(100.0, amount)) / AMOUNT_FULL
+    dv = max(0.0, min(100.0, drive)) * 2.0 / DRIVE_FULL
+    cfg = [scaled(b, a, dv) for b in md["bands"]]
+    mc = scaled(md["master"], a, dv)
+    cg = dbgain(a * md["clip"] * dv)
+    lmh = md["lmh"]
     xo = Crossover()
     bands = [Band() for _ in range(3)]
+    master = Band()
     ups = [HB() for _ in range(4)]
     down = HB()
     down_dry = HB()
-    c1, c2 = coefs(F1, sr), coefs(F2, sr)
-    cfg, width, cg = settings(mode, amount, drive)
+    c1, c2 = coefs(md["f1"], sr), coefs(md["f2"], sr)
     ceil = dbgain(CEIL_DB)
     m = mix / 100.0
+    from collections import deque
+    ln = lookahead_n(sr)
+    lim = dbgain(CEIL_DB + LIM_DB)
+    lr = math.exp(-1.0 / (LIM_REL * 0.001 * sr))
+    env = 1.0
+    gtb, envb = deque([1.0] * ln, maxlen=ln), deque([1.0] * ln, maxlen=ln)
+    wdl, ddl = deque([np.zeros(2)] * ln, maxlen=ln), deque([np.zeros(2)] * ln, maxlen=ln)
     p_in = p_wet = 0.0
     mg = 1.0
     kp = 1.0 - math.exp(-1.0 / (0.4 * sr))
     km = 1.0 - math.exp(-1.0 / (0.2 * sr))
-    grs = np.zeros((n, 3)) if meters else None
+    grs = np.zeros((n, 5)) if meters else None
     mgs = np.zeros(n) if meters else None
+    sat2 = lambda v, g: np.array([th(v[0] * g) / g, th(v[1] * g) / g])
     for i in range(n):
         v = x[i]
         lo, mi, hi = xo.tick(v, c1, c2)
         dry = lo + mi + hi
-        outs = []
-        for j, (b, s) in enumerate(zip((lo, mi, hi), cfg)):
-            thr, r, att, rel, mk, sg = s
-            w = bands[j].tick(b, thr, r, att, rel, mk, sr)
-            if j == 2:
-                mid_, side = 0.5 * (w[0] + w[1]), 0.5 * (w[0] - w[1]) * (1.0 + width)
-                w = np.array([mid_ + side, mid_ - side])
+        se, so = np.zeros(2), np.zeros(2)
+        for j, (b, c) in enumerate(zip((lo, mi, hi), cfg)):
+            w = b * c["pre"]
+            gr = bands[j].tick(max(abs(w[0]), abs(w[1])), c, sr)
+            w = w * dbgain(gr + c["makeup"])
+            mid_, side = 0.5 * (w[0] + w[1]), 0.5 * (w[0] - w[1]) * c["width"]
+            w = np.array([mid_ + side, mid_ - side])
             e, o = ups[j].up(w)
-            e = np.array([th(e[0] * sg) / sg, th(e[1] * sg) / sg])
-            o = np.array([th(o[0] * sg) / sg, th(o[1] * sg) / sg])
-            outs.append((e, o))
-        we = sum(p[0] for p in outs) * cg
-        wo = sum(p[1] for p in outs) * cg
-        we = np.array([sclip(we[0], 0.6 * ceil, ceil), sclip(we[1], 0.6 * ceil, ceil)])
-        wo = np.array([sclip(wo[0], 0.6 * ceil, ceil), sclip(wo[1], 0.6 * ceil, ceil)])
-        wet = down.down(we, wo)
-        # the half-band filter overshoots clipped peaks: a last soft ceiling at the base rate
-        wet = np.array([sclip(wet[0], 0.85 * ceil, ceil), sclip(wet[1], 0.85 * ceil, ceil)])
+            se = se + sat2(e, c["sg"]) * c["post"]
+            so = so + sat2(o, c["sg"]) * c["post"]
         de, do = ups[3].up(dry)
+        # LMH mix with the (equally phase-shifted) dry, master compressor on both 2x samples, clipper
+        we = (se * lmh + de * (1.0 - lmh)) * mc["pre"]
+        wo = (so * lmh + do * (1.0 - lmh)) * mc["pre"]
+        mgr = master.tick(max(abs(we[0]), abs(we[1]), abs(wo[0]), abs(wo[1])), mc, sr)
+        g = dbgain(mgr + mc["makeup"])
+        wet = down.down(we * g, wo * g) * cg
         dry_d = down_dry.down(de, do)
+        # Match before the limiter: matched to the input's loudness, the peaks mostly stay under the ceiling and the
+        # limiter leaves the transients alone; with Match off the limiter does the loudness
         p_in += kp * (0.5 * float(v[0] * v[0] + v[1] * v[1]) - p_in)
         p_wet += kp * (0.5 * float(wet @ wet) - p_wet)
         tgt = 1.0
@@ -191,8 +207,18 @@ def process(x, sr, mode=0, amount=50.0, mix=100.0, output=0.0, drive=100.0, matc
             if p_in > 1e-9:
                 tgt = max(dbgain(-24.0), min(dbgain(12.0), math.sqrt(p_in / max(p_wet, 1e-12))))
         mg += km * (tgt - mg)
-        y[i] = (dry_d * (1.0 - m) + wet * mg * m) * dbgain(output)
+        wet = wet * mg
+        # lookahead peak limiter: the gain reaches each peak's target exactly when that sample comes out, with no clipping
+        gtb.append(min(1.0, lim / max(abs(wet[0]), abs(wet[1]), 1e-9)))
+        gmin = min(list(gtb)[-ln:])
+        env = gmin if gmin < env else lr * env + (1.0 - lr) * gmin
+        envb.append(env)
+        lg = sum(list(envb)[-ln:]) / ln
+        wdl.append(wet); ddl.append(dry_d)
+        wet = np.clip(wdl[-ln] * lg, -ceil, ceil)
+        dry_d = ddl[-ln]
+        y[i] = (dry_d * (1.0 - m) + wet * m) * dbgain(output)
         if meters:
-            grs[i] = [b.gr for b in bands]
+            grs[i] = [b.gr for b in bands] + [master.gr, 20.0 * math.log10(max(lg, 1e-9))]
             mgs[i] = mg
     return (y, grs, mgs) if meters else y

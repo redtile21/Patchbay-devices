@@ -2,8 +2,8 @@
 component eb_soundbetterizer
 {
     audio_inport in;
-    audio_inport f32 amount = 50.0;
-    audio_inport f32 drive = 100.0;
+    audio_inport f32 amount = 30.0;
+    audio_inport f32 drive = 40.0;
     audio_inport f32 mix = 100.0;
     audio_inport f32 output = 0.0;
     value_inport i32 mode;
@@ -29,28 +29,52 @@ component eb_soundbetterizer
     f32<2> xap_2 = 0.0;
     f32 lo_gr = 0.0;
     f32 lo_hold = 0.0;
-    f32 lo_depth = 0.0;
-    f32 lo_ratio = 1.0;
-    f32 lo_att = 10.0;
-    f32 lo_rel = 100.0;
+    f32 lo_pre = 0.0;
+    f32 lo_thr = 0.0;
+    f32 lo_ratio = 0.0;
+    f32 lo_knee = 0.0;
+    f32 lo_makeup = 0.0;
+    f32 lo_post = 0.0;
     f32 lo_sat = 0.0;
-    f32 lo_eq = 0.0;
+    f32 lo_width = 0.0;
+    f32 lo_att = 0.0;
+    f32 lo_rel = 0.0;
     f32 mi_gr = 0.0;
     f32 mi_hold = 0.0;
-    f32 mi_depth = 0.0;
-    f32 mi_ratio = 1.0;
-    f32 mi_att = 10.0;
-    f32 mi_rel = 100.0;
+    f32 mi_pre = 0.0;
+    f32 mi_thr = 0.0;
+    f32 mi_ratio = 0.0;
+    f32 mi_knee = 0.0;
+    f32 mi_makeup = 0.0;
+    f32 mi_post = 0.0;
     f32 mi_sat = 0.0;
-    f32 mi_eq = 0.0;
+    f32 mi_width = 0.0;
+    f32 mi_att = 0.0;
+    f32 mi_rel = 0.0;
     f32 hi_gr = 0.0;
     f32 hi_hold = 0.0;
-    f32 hi_depth = 0.0;
-    f32 hi_ratio = 1.0;
-    f32 hi_att = 10.0;
-    f32 hi_rel = 100.0;
+    f32 hi_pre = 0.0;
+    f32 hi_thr = 0.0;
+    f32 hi_ratio = 0.0;
+    f32 hi_knee = 0.0;
+    f32 hi_makeup = 0.0;
+    f32 hi_post = 0.0;
     f32 hi_sat = 0.0;
-    f32 hi_eq = 0.0;
+    f32 hi_width = 0.0;
+    f32 hi_att = 0.0;
+    f32 hi_rel = 0.0;
+    f32 ms_gr = 0.0;
+    f32 ms_hold = 0.0;
+    f32 ms_pre = 0.0;
+    f32 ms_thr = 0.0;
+    f32 ms_ratio = 0.0;
+    f32 ms_knee = 0.0;
+    f32 ms_makeup = 0.0;
+    f32 ms_post = 0.0;
+    f32 ms_sat = 0.0;
+    f32 ms_width = 0.0;
+    f32 ms_att = 0.0;
+    f32 ms_rel = 0.0;
     f32<2> os_lo_x0 = 0.0;
     f32<2> os_lo_y0 = 0.0;
     f32<2> os_lo_x1 = 0.0;
@@ -147,7 +171,9 @@ component eb_soundbetterizer
     f32<2> os_dd_y6 = 0.0;
     f32<2> os_dd_x7 = 0.0;
     f32<2> os_dd_y7 = 0.0;
-    f32 m_width = 0.0;
+    f32 m_f1 = 170.0;
+    f32 m_f2 = 3500.0;
+    f32 m_lmh = 1.0;
     f32 m_clip = 0.0;
     f32 p_in = 0.0;
     f32 p_wet = 0.0;
@@ -157,6 +183,14 @@ component eb_soundbetterizer
     f32 in_hold = 0.0;
     f32 out_hold = 0.0;
     f32 clip_hold = 0.0;
+    f32 lm_env = 1.0;
+    f32 lm_g = 1.0;
+    i32 lm_wp = 0;
+    i32 lm_magic = 0;
+    f32<2>[250] lm_wet;
+    f32<2>[250] lm_dry;
+    f32[250] lm_gt;
+    f32[250] lm_eb;
 
     f32 dbgain(f32 v)
     {
@@ -210,6 +244,8 @@ component eb_soundbetterizer
         mi_hold = 0.0;
         hi_gr = 0.0;
         hi_hold = 0.0;
+        ms_gr = 0.0;
+        ms_hold = 0.0;
         os_lo_x0 = 0.0;
         os_lo_y0 = 0.0;
         os_lo_x1 = 0.0;
@@ -314,123 +350,221 @@ component eb_soundbetterizer
         in_hold = 0.0;
         out_hold = 0.0;
         clip_hold = 0.0;
+        lm_magic = 0;
     }
 
     process
     {
         f32 sr = EC.samplerate;
         f32<> x = in;
-        f32 a = bound(amount, 0.0, 100.0) * 0.01;
-        f32 dv = bound(drive, 0.0, 200.0) * 0.01;
+        // Amount: the mode's values at AMOUNT_FULL, extrapolated above it; Drive: 1 at half of DRIVE_FULL, 2 at DRIVE_FULL
+        f32 a = bound(amount, 0.0, 100.0) * 0.016666666666666666;
+        f32 dv = bound(drive, 0.0, 100.0) * 0.025;
         f32 m = bound(mix, 0.0, 100.0) * 0.01;
         i32 md = mode;
         if (md == 0)
         {
-            // Glue
-            lo_depth = 18.0;
-            lo_ratio = 2.5;
-            lo_att = 20.0;
-            lo_rel = 200.0;
-            lo_sat = 6.0;
-            lo_eq = 0.0;
-            mi_depth = 18.0;
-            mi_ratio = 2.5;
-            mi_att = 15.0;
-            mi_rel = 160.0;
-            mi_sat = 6.0;
-            mi_eq = 0.0;
-            hi_depth = 18.0;
-            hi_ratio = 2.5;
-            hi_att = 10.0;
-            hi_rel = 120.0;
-            hi_sat = 5.0;
-            hi_eq = 0.0;
-            m_width = 0.1;
+            // Smooth
+            m_f1 = 170.0;
+            m_f2 = 3500.0;
+            m_lmh = 0.85;
             m_clip = 1.5;
+            lo_pre = 2.0;
+            lo_thr = -20.0;
+            lo_ratio = 3.0;
+            lo_knee = 10.0;
+            lo_makeup = 3.0;
+            lo_post = 5.5;
+            lo_sat = 6.0;
+            lo_width = 0.0;
+            lo_att = 30.0;
+            lo_rel = 180.0;
+            mi_pre = 2.0;
+            mi_thr = -16.0;
+            mi_ratio = 1.7;
+            mi_knee = 10.0;
+            mi_makeup = 2.5;
+            mi_post = 2.0;
+            mi_sat = 3.0;
+            mi_width = 1.0;
+            mi_att = 20.0;
+            mi_rel = 140.0;
+            hi_pre = 2.0;
+            hi_thr = -28.0;
+            hi_ratio = 3.0;
+            hi_knee = 10.0;
+            hi_makeup = 4.0;
+            hi_post = 6.0;
+            hi_sat = 6.0;
+            hi_width = 1.0;
+            hi_att = 10.0;
+            hi_rel = 100.0;
+            ms_pre = 0.0;
+            ms_thr = -10.0;
+            ms_ratio = 2.0;
+            ms_knee = 8.0;
+            ms_makeup = 0.0;
+            ms_post = 0.0;
+            ms_sat = 0.0;
+            ms_width = 1.0;
+            ms_att = 25.0;
+            ms_rel = 150.0;
         }
         if (md == 1)
         {
-            // Punch
-            lo_depth = 20.0;
-            lo_ratio = 4.0;
-            lo_att = 30.0;
-            lo_rel = 120.0;
+            // Tone
+            m_f1 = 170.0;
+            m_f2 = 3500.0;
+            m_lmh = 0.85;
+            m_clip = 1.5;
+            lo_pre = 0.0;
+            lo_thr = 0.0;
+            lo_ratio = 1.0;
+            lo_knee = 0.0;
+            lo_makeup = 0.0;
+            lo_post = 1.8;
             lo_sat = 9.0;
-            lo_eq = 1.5;
-            mi_depth = 18.0;
-            mi_ratio = 3.0;
-            mi_att = 25.0;
-            mi_rel = 100.0;
-            mi_sat = 6.0;
-            mi_eq = 0.0;
-            hi_depth = 14.0;
-            hi_ratio = 2.5;
-            hi_att = 15.0;
-            hi_rel = 80.0;
-            hi_sat = 3.0;
-            hi_eq = 0.5;
-            m_width = 0.0;
-            m_clip = 2.5;
+            lo_width = 0.6;
+            lo_att = 3.0;
+            lo_rel = 120.0;
+            mi_pre = 0.0;
+            mi_thr = 0.0;
+            mi_ratio = 1.0;
+            mi_knee = 0.0;
+            mi_makeup = 0.0;
+            mi_post = 5.0;
+            mi_sat = 3.0;
+            mi_width = 1.25;
+            mi_att = 3.0;
+            mi_rel = 120.0;
+            hi_pre = 0.0;
+            hi_thr = 0.0;
+            hi_ratio = 1.0;
+            hi_knee = 0.0;
+            hi_makeup = 0.0;
+            hi_post = 3.0;
+            hi_sat = 9.0;
+            hi_width = 1.0;
+            hi_att = 3.0;
+            hi_rel = 120.0;
+            ms_pre = 0.0;
+            ms_thr = -12.0;
+            ms_ratio = 2.5;
+            ms_knee = 10.0;
+            ms_makeup = 0.0;
+            ms_post = 0.0;
+            ms_sat = 0.0;
+            ms_width = 1.0;
+            ms_att = 25.0;
+            ms_rel = 150.0;
         }
         if (md == 2)
         {
-            // Air
-            lo_depth = 12.0;
-            lo_ratio = 2.0;
-            lo_att = 15.0;
-            lo_rel = 150.0;
-            lo_sat = 3.0;
-            lo_eq = 0.0;
-            mi_depth = 16.0;
-            mi_ratio = 2.5;
-            mi_att = 10.0;
-            mi_rel = 120.0;
-            mi_sat = 4.0;
-            mi_eq = 0.0;
-            hi_depth = 24.0;
+            // Heavy
+            m_f1 = 170.0;
+            m_f2 = 1800.0;
+            m_lmh = 0.85;
+            m_clip = 3.0;
+            lo_pre = 4.0;
+            lo_thr = -22.0;
+            lo_ratio = 4.0;
+            lo_knee = 10.0;
+            lo_makeup = 5.0;
+            lo_post = -2.4;
+            lo_sat = 10.0;
+            lo_width = 0.45;
+            lo_att = 30.0;
+            lo_rel = 200.0;
+            mi_pre = 4.0;
+            mi_thr = -20.0;
+            mi_ratio = 4.0;
+            mi_knee = 10.0;
+            mi_makeup = 5.0;
+            mi_post = 2.0;
+            mi_sat = 3.0;
+            mi_width = 1.25;
+            mi_att = 20.0;
+            mi_rel = 140.0;
+            hi_pre = 4.0;
+            hi_thr = -30.0;
             hi_ratio = 4.0;
-            hi_att = 3.0;
-            hi_rel = 60.0;
-            hi_sat = 9.0;
-            hi_eq = 2.5;
-            m_width = 0.5;
-            m_clip = 1.5;
+            hi_knee = 10.0;
+            hi_makeup = 5.0;
+            hi_post = 5.3;
+            hi_sat = 3.0;
+            hi_width = 1.0;
+            hi_att = 10.0;
+            hi_rel = 100.0;
+            ms_pre = 0.0;
+            ms_thr = -12.0;
+            ms_ratio = 3.0;
+            ms_knee = 8.0;
+            ms_makeup = 0.0;
+            ms_post = 0.0;
+            ms_sat = 0.0;
+            ms_width = 1.0;
+            ms_att = 25.0;
+            ms_rel = 150.0;
         }
         if (md == 3)
         {
-            // Loud
-            lo_depth = 30.0;
-            lo_ratio = 6.0;
-            lo_att = 5.0;
-            lo_rel = 80.0;
-            lo_sat = 12.0;
-            lo_eq = 1.0;
-            mi_depth = 30.0;
-            mi_ratio = 6.0;
-            mi_att = 3.0;
-            mi_rel = 60.0;
-            mi_sat = 12.0;
-            mi_eq = 0.0;
-            hi_depth = 30.0;
-            hi_ratio = 6.0;
-            hi_att = 1.0;
-            hi_rel = 40.0;
-            hi_sat = 12.0;
-            hi_eq = 1.5;
-            m_width = 0.2;
-            m_clip = 6.0;
+            // Mids
+            m_f1 = 170.0;
+            m_f2 = 3500.0;
+            m_lmh = 0.85;
+            m_clip = 2.0;
+            lo_pre = 0.0;
+            lo_thr = 0.0;
+            lo_ratio = 1.0;
+            lo_knee = 0.0;
+            lo_makeup = 0.0;
+            lo_post = 3.4;
+            lo_sat = 0.0;
+            lo_width = 1.25;
+            lo_att = 3.0;
+            lo_rel = 120.0;
+            mi_pre = 6.0;
+            mi_thr = -16.0;
+            mi_ratio = 4.0;
+            mi_knee = 10.0;
+            mi_makeup = 3.0;
+            mi_post = 1.5;
+            mi_sat = 0.0;
+            mi_width = 1.0;
+            mi_att = 20.0;
+            mi_rel = 140.0;
+            hi_pre = 0.0;
+            hi_thr = 0.0;
+            hi_ratio = 1.0;
+            hi_knee = 0.0;
+            hi_makeup = 0.0;
+            hi_post = 3.2;
+            hi_sat = 0.0;
+            hi_width = 1.0;
+            hi_att = 3.0;
+            hi_rel = 120.0;
+            ms_pre = 0.0;
+            ms_thr = -3.0;
+            ms_ratio = 10.0;
+            ms_knee = 4.0;
+            ms_makeup = 0.0;
+            ms_post = 0.0;
+            ms_sat = 0.0;
+            ms_width = 1.0;
+            ms_att = 25.0;
+            ms_rel = 100.0;
         }
-        f32 c1_w = 471.23889803846896 / sr;
+        f32 c1_w = 3.141592653589793 * m_f1 / sr;
         f32 c1_g = sin(c1_w) / cos(c1_w);
         f32 c11 = 1.0 / (1.0 + c1_g * (c1_g + 1.4142135623730951));
         f32 c12 = c1_g * c11;
         f32 c13 = c1_g * c12;
-        f32 c2_w = 7853.981633974483 / sr;
+        f32 c2_w = 3.141592653589793 * m_f2 / sr;
         f32 c2_g = sin(c2_w) / cos(c2_w);
         f32 c21 = 1.0 / (1.0 + c2_g * (c2_g + 1.4142135623730951));
         f32 c22 = c2_g * c21;
         f32 c23 = c2_g * c22;
-        // ---- crossover: Linkwitz-Riley 4th order at 150 Hz and 2500 Hz; the bands add up to an allpass ----
+        // ---- crossover: Linkwitz-Riley 4th order at the mode's two frequencies; the bands add up to an allpass ----
         f32<> x1a_v3 = x - x1a_2;
         f32<> x1a_b = c11 * x1a_1 + c12 * x1a_v3;
         f32<> x1a_l = x1a_2 + c12 * x1a_1 + c13 * x1a_v3;
@@ -474,23 +608,26 @@ component eb_soundbetterizer
         f32<> lo = x1b_l - 2.8284271247461903 * xap_b;
         f32<> dry = lo + mi + hi;
 
-        // ---- lo band ----
+        // ---- lo band: pre gain, curve, width, 2x saturation, post gain ----
+        f32 lo_g_pre = dbgain(a * lo_pre);
         f32 lo_r = 1.0 + a * (lo_ratio - 1.0);
-        f32 lo_thr = -a * lo_depth;
-        f32 lo_mk = a * lo_depth * (1.0 - 1.0 / lo_r) * 0.5 + a * lo_eq;
-        f32 lo_lvl = fmax(fabs(lo[0]), fabs(lo[1]));
-        f32 lo_over = 8.685889638 * log(fmax(0.000001, lo_lvl)) - lo_thr;
+        f32 lo_g_post = dbgain(a * lo_post);
+        f32 lo_sg = 0.3 * dbgain(a * lo_sat * dv);
+        f32 lo_wd = fmax(0.0, 1.0 + a * (lo_width - 1.0));
+        f32<> lo_w = lo * lo_g_pre;
+        f32 lo_over = 8.685889638 * log(fmax(0.000001, fmax(fabs(lo_w[0]), fabs(lo_w[1])))) - lo_thr;
+        f32 lo_kn = fmax(lo_knee, 0.01);
         f32 lo_tgt = 0.0;
-        if (2.0 * lo_over > 6.0)
+        if (2.0 * lo_over > lo_kn)
         {
             lo_tgt = (1.0 / lo_r - 1.0) * lo_over;
         }
         else
         {
-            if (2.0 * lo_over > -6.0)
+            if (2.0 * lo_over > -lo_kn)
             {
-                f32 lo_k2 = lo_over + 3.0;
-                lo_tgt = (1.0 / lo_r - 1.0) * lo_k2 * lo_k2 / 12.0;
+                f32 lo_k2 = lo_over + lo_kn * 0.5;
+                lo_tgt = (1.0 / lo_r - 1.0) * lo_k2 * lo_k2 / (2.0 * lo_kn);
             }
         }
         f32 lo_c = exp(-1.0 / (lo_rel * 0.001 * sr));
@@ -499,7 +636,10 @@ component eb_soundbetterizer
             lo_c = exp(-1.0 / (lo_att * 0.001 * sr));
         }
         lo_gr = lo_c * lo_gr + (1.0 - lo_c) * lo_tgt;
-        f32<> lo_w = lo * dbgain(lo_gr + lo_mk);
+        lo_w = lo_w * dbgain(lo_gr + a * lo_makeup);
+        f32 lo_m = 0.5 * (lo_w[0] + lo_w[1]);
+        f32 lo_s = 0.5 * (lo_w[0] - lo_w[1]) * lo_wd;
+        lo_w = <lo_m + lo_s, lo_m - lo_s>;
         f32<> os_lo_e = lo_w;
         f32<> os_lo_o = lo_w;
         f32<> os_lo_t0 = (os_lo_e - os_lo_y0) * 0.040633460924 + os_lo_x0;
@@ -534,27 +674,29 @@ component eb_soundbetterizer
         os_lo_x7 = os_lo_o;
         os_lo_y7 = os_lo_t7;
         os_lo_o = os_lo_t7;
-        f32 lo_sg = 0.3 * dbgain(a * lo_sat * dv);
-        f32<> lo_e = <sat(os_lo_e[0], lo_sg), sat(os_lo_e[1], lo_sg)>;
-        f32<> lo_o = <sat(os_lo_o[0], lo_sg), sat(os_lo_o[1], lo_sg)>;
+        f32<> lo_e = <sat(os_lo_e[0], lo_sg), sat(os_lo_e[1], lo_sg)> * lo_g_post;
+        f32<> lo_o = <sat(os_lo_o[0], lo_sg), sat(os_lo_o[1], lo_sg)> * lo_g_post;
 
-        // ---- mi band ----
+        // ---- mi band: pre gain, curve, width, 2x saturation, post gain ----
+        f32 mi_g_pre = dbgain(a * mi_pre);
         f32 mi_r = 1.0 + a * (mi_ratio - 1.0);
-        f32 mi_thr = -a * mi_depth;
-        f32 mi_mk = a * mi_depth * (1.0 - 1.0 / mi_r) * 0.5 + a * mi_eq;
-        f32 mi_lvl = fmax(fabs(mi[0]), fabs(mi[1]));
-        f32 mi_over = 8.685889638 * log(fmax(0.000001, mi_lvl)) - mi_thr;
+        f32 mi_g_post = dbgain(a * mi_post);
+        f32 mi_sg = 0.3 * dbgain(a * mi_sat * dv);
+        f32 mi_wd = fmax(0.0, 1.0 + a * (mi_width - 1.0));
+        f32<> mi_w = mi * mi_g_pre;
+        f32 mi_over = 8.685889638 * log(fmax(0.000001, fmax(fabs(mi_w[0]), fabs(mi_w[1])))) - mi_thr;
+        f32 mi_kn = fmax(mi_knee, 0.01);
         f32 mi_tgt = 0.0;
-        if (2.0 * mi_over > 6.0)
+        if (2.0 * mi_over > mi_kn)
         {
             mi_tgt = (1.0 / mi_r - 1.0) * mi_over;
         }
         else
         {
-            if (2.0 * mi_over > -6.0)
+            if (2.0 * mi_over > -mi_kn)
             {
-                f32 mi_k2 = mi_over + 3.0;
-                mi_tgt = (1.0 / mi_r - 1.0) * mi_k2 * mi_k2 / 12.0;
+                f32 mi_k2 = mi_over + mi_kn * 0.5;
+                mi_tgt = (1.0 / mi_r - 1.0) * mi_k2 * mi_k2 / (2.0 * mi_kn);
             }
         }
         f32 mi_c = exp(-1.0 / (mi_rel * 0.001 * sr));
@@ -563,7 +705,10 @@ component eb_soundbetterizer
             mi_c = exp(-1.0 / (mi_att * 0.001 * sr));
         }
         mi_gr = mi_c * mi_gr + (1.0 - mi_c) * mi_tgt;
-        f32<> mi_w = mi * dbgain(mi_gr + mi_mk);
+        mi_w = mi_w * dbgain(mi_gr + a * mi_makeup);
+        f32 mi_m = 0.5 * (mi_w[0] + mi_w[1]);
+        f32 mi_s = 0.5 * (mi_w[0] - mi_w[1]) * mi_wd;
+        mi_w = <mi_m + mi_s, mi_m - mi_s>;
         f32<> os_mi_e = mi_w;
         f32<> os_mi_o = mi_w;
         f32<> os_mi_t0 = (os_mi_e - os_mi_y0) * 0.040633460924 + os_mi_x0;
@@ -598,27 +743,29 @@ component eb_soundbetterizer
         os_mi_x7 = os_mi_o;
         os_mi_y7 = os_mi_t7;
         os_mi_o = os_mi_t7;
-        f32 mi_sg = 0.3 * dbgain(a * mi_sat * dv);
-        f32<> mi_e = <sat(os_mi_e[0], mi_sg), sat(os_mi_e[1], mi_sg)>;
-        f32<> mi_o = <sat(os_mi_o[0], mi_sg), sat(os_mi_o[1], mi_sg)>;
+        f32<> mi_e = <sat(os_mi_e[0], mi_sg), sat(os_mi_e[1], mi_sg)> * mi_g_post;
+        f32<> mi_o = <sat(os_mi_o[0], mi_sg), sat(os_mi_o[1], mi_sg)> * mi_g_post;
 
-        // ---- hi band ----
+        // ---- hi band: pre gain, curve, width, 2x saturation, post gain ----
+        f32 hi_g_pre = dbgain(a * hi_pre);
         f32 hi_r = 1.0 + a * (hi_ratio - 1.0);
-        f32 hi_thr = -a * hi_depth;
-        f32 hi_mk = a * hi_depth * (1.0 - 1.0 / hi_r) * 0.5 + a * hi_eq;
-        f32 hi_lvl = fmax(fabs(hi[0]), fabs(hi[1]));
-        f32 hi_over = 8.685889638 * log(fmax(0.000001, hi_lvl)) - hi_thr;
+        f32 hi_g_post = dbgain(a * hi_post);
+        f32 hi_sg = 0.3 * dbgain(a * hi_sat * dv);
+        f32 hi_wd = fmax(0.0, 1.0 + a * (hi_width - 1.0));
+        f32<> hi_w = hi * hi_g_pre;
+        f32 hi_over = 8.685889638 * log(fmax(0.000001, fmax(fabs(hi_w[0]), fabs(hi_w[1])))) - hi_thr;
+        f32 hi_kn = fmax(hi_knee, 0.01);
         f32 hi_tgt = 0.0;
-        if (2.0 * hi_over > 6.0)
+        if (2.0 * hi_over > hi_kn)
         {
             hi_tgt = (1.0 / hi_r - 1.0) * hi_over;
         }
         else
         {
-            if (2.0 * hi_over > -6.0)
+            if (2.0 * hi_over > -hi_kn)
             {
-                f32 hi_k2 = hi_over + 3.0;
-                hi_tgt = (1.0 / hi_r - 1.0) * hi_k2 * hi_k2 / 12.0;
+                f32 hi_k2 = hi_over + hi_kn * 0.5;
+                hi_tgt = (1.0 / hi_r - 1.0) * hi_k2 * hi_k2 / (2.0 * hi_kn);
             }
         }
         f32 hi_c = exp(-1.0 / (hi_rel * 0.001 * sr));
@@ -627,9 +774,9 @@ component eb_soundbetterizer
             hi_c = exp(-1.0 / (hi_att * 0.001 * sr));
         }
         hi_gr = hi_c * hi_gr + (1.0 - hi_c) * hi_tgt;
-        f32<> hi_w = hi * dbgain(hi_gr + hi_mk);
+        hi_w = hi_w * dbgain(hi_gr + a * hi_makeup);
         f32 hi_m = 0.5 * (hi_w[0] + hi_w[1]);
-        f32 hi_s = 0.5 * (hi_w[0] - hi_w[1]) * (1.0 + a * m_width);
+        f32 hi_s = 0.5 * (hi_w[0] - hi_w[1]) * hi_wd;
         hi_w = <hi_m + hi_s, hi_m - hi_s>;
         f32<> os_hi_e = hi_w;
         f32<> os_hi_o = hi_w;
@@ -665,18 +812,77 @@ component eb_soundbetterizer
         os_hi_x7 = os_hi_o;
         os_hi_y7 = os_hi_t7;
         os_hi_o = os_hi_t7;
-        f32 hi_sg = 0.3 * dbgain(a * hi_sat * dv);
-        f32<> hi_e = <sat(os_hi_e[0], hi_sg), sat(os_hi_e[1], hi_sg)>;
-        f32<> hi_o = <sat(os_hi_o[0], hi_sg), sat(os_hi_o[1], hi_sg)>;
+        f32<> hi_e = <sat(os_hi_e[0], hi_sg), sat(os_hi_e[1], hi_sg)> * hi_g_post;
+        f32<> hi_o = <sat(os_hi_o[0], hi_sg), sat(os_hi_o[1], hi_sg)> * hi_g_post;
+        f32<> os_dry_e = dry;
+        f32<> os_dry_o = dry;
+        f32<> os_dry_t0 = (os_dry_e - os_dry_y0) * 0.040633460924 + os_dry_x0;
+        os_dry_x0 = os_dry_e;
+        os_dry_y0 = os_dry_t0;
+        os_dry_e = os_dry_t0;
+        f32<> os_dry_t1 = (os_dry_o - os_dry_y1) * 0.150505129023 + os_dry_x1;
+        os_dry_x1 = os_dry_o;
+        os_dry_y1 = os_dry_t1;
+        os_dry_o = os_dry_t1;
+        f32<> os_dry_t2 = (os_dry_e - os_dry_y2) * 0.300757055992 + os_dry_x2;
+        os_dry_x2 = os_dry_e;
+        os_dry_y2 = os_dry_t2;
+        os_dry_e = os_dry_t2;
+        f32<> os_dry_t3 = (os_dry_o - os_dry_y3) * 0.460774504961 + os_dry_x3;
+        os_dry_x3 = os_dry_o;
+        os_dry_y3 = os_dry_t3;
+        os_dry_o = os_dry_t3;
+        f32<> os_dry_t4 = (os_dry_e - os_dry_y4) * 0.609524314896 + os_dry_x4;
+        os_dry_x4 = os_dry_e;
+        os_dry_y4 = os_dry_t4;
+        os_dry_e = os_dry_t4;
+        f32<> os_dry_t5 = (os_dry_o - os_dry_y5) * 0.738503841119 + os_dry_x5;
+        os_dry_x5 = os_dry_o;
+        os_dry_y5 = os_dry_t5;
+        os_dry_o = os_dry_t5;
+        f32<> os_dry_t6 = (os_dry_e - os_dry_y6) * 0.849223810392 + os_dry_x6;
+        os_dry_x6 = os_dry_e;
+        os_dry_y6 = os_dry_t6;
+        os_dry_e = os_dry_t6;
+        f32<> os_dry_t7 = (os_dry_o - os_dry_y7) * 0.949742783705 + os_dry_x7;
+        os_dry_x7 = os_dry_o;
+        os_dry_y7 = os_dry_t7;
+        os_dry_o = os_dry_t7;
 
-        // ---- sum at 2x, soft clipper, back to 1x ----
-        f32 cg = dbgain(a * m_clip * dv);
-        f32<> we = (lo_e + mi_e + hi_e) * cg;
-        f32<> wo = (lo_o + mi_o + hi_o) * cg;
-        f32 pre_pk = fmax(fmax(fabs(we[0]), fabs(we[1])), fmax(fabs(wo[0]), fabs(wo[1])));
-        we = <sclip(we[0], 0.579630527393888, 0.9660508789898133), sclip(we[1], 0.579630527393888, 0.9660508789898133)>;
-        wo = <sclip(wo[0], 0.579630527393888, 0.9660508789898133), sclip(wo[1], 0.579630527393888, 0.9660508789898133)>;
-        f32 post_pk = fmax(fmax(fabs(we[0]), fabs(we[1])), fmax(fabs(wo[0]), fabs(wo[1])));
+        // ---- LMH mix with the dry, master compressor on both 2x samples, back to 1x ----
+        f32<> we = (lo_e + mi_e + hi_e) * m_lmh + os_dry_e * (1.0 - m_lmh);
+        f32<> wo = (lo_o + mi_o + hi_o) * m_lmh + os_dry_o * (1.0 - m_lmh);
+        f32 ms_g_pre = dbgain(a * ms_pre);
+        f32 ms_r = 1.0 + a * (ms_ratio - 1.0);
+        f32 ms_g_post = dbgain(a * ms_post);
+        f32 ms_sg = 0.3 * dbgain(a * ms_sat * dv);
+        f32 ms_wd = fmax(0.0, 1.0 + a * (ms_width - 1.0));
+        we = we * ms_g_pre;
+        wo = wo * ms_g_pre;
+        f32 ms_over = 8.685889638 * log(fmax(0.000001, fmax(fmax(fabs(we[0]), fabs(we[1])), fmax(fabs(wo[0]), fabs(wo[1]))))) - ms_thr;
+        f32 ms_kn = fmax(ms_knee, 0.01);
+        f32 ms_tgt = 0.0;
+        if (2.0 * ms_over > ms_kn)
+        {
+            ms_tgt = (1.0 / ms_r - 1.0) * ms_over;
+        }
+        else
+        {
+            if (2.0 * ms_over > -ms_kn)
+            {
+                f32 ms_k2 = ms_over + ms_kn * 0.5;
+                ms_tgt = (1.0 / ms_r - 1.0) * ms_k2 * ms_k2 / (2.0 * ms_kn);
+            }
+        }
+        f32 ms_c = exp(-1.0 / (ms_rel * 0.001 * sr));
+        if (ms_tgt < ms_gr)
+        {
+            ms_c = exp(-1.0 / (ms_att * 0.001 * sr));
+        }
+        ms_gr = ms_c * ms_gr + (1.0 - ms_c) * ms_tgt;
+        f32 ms_g = dbgain(ms_gr + a * ms_makeup);
+        we = we * ms_g;
+        wo = wo * ms_g;
         f32<> os_wd_s0 = wo;
         f32<> os_wd_s1 = we;
         f32<> os_wd_t0 = (os_wd_s0 - os_wd_y0) * 0.040633460924 + os_wd_x0;
@@ -712,42 +918,6 @@ component eb_soundbetterizer
         os_wd_y7 = os_wd_t7;
         os_wd_s1 = os_wd_t7;
         f32<> os_wd = 0.5 * (os_wd_s0 + os_wd_s1);
-        // the half-band filter overshoots clipped peaks: a last soft ceiling at the base rate
-        f32<> wet = <sclip(os_wd[0], 0.8211432471413413, 0.9660508789898133), sclip(os_wd[1], 0.8211432471413413, 0.9660508789898133)>;
-        f32<> os_dry_e = dry;
-        f32<> os_dry_o = dry;
-        f32<> os_dry_t0 = (os_dry_e - os_dry_y0) * 0.040633460924 + os_dry_x0;
-        os_dry_x0 = os_dry_e;
-        os_dry_y0 = os_dry_t0;
-        os_dry_e = os_dry_t0;
-        f32<> os_dry_t1 = (os_dry_o - os_dry_y1) * 0.150505129023 + os_dry_x1;
-        os_dry_x1 = os_dry_o;
-        os_dry_y1 = os_dry_t1;
-        os_dry_o = os_dry_t1;
-        f32<> os_dry_t2 = (os_dry_e - os_dry_y2) * 0.300757055992 + os_dry_x2;
-        os_dry_x2 = os_dry_e;
-        os_dry_y2 = os_dry_t2;
-        os_dry_e = os_dry_t2;
-        f32<> os_dry_t3 = (os_dry_o - os_dry_y3) * 0.460774504961 + os_dry_x3;
-        os_dry_x3 = os_dry_o;
-        os_dry_y3 = os_dry_t3;
-        os_dry_o = os_dry_t3;
-        f32<> os_dry_t4 = (os_dry_e - os_dry_y4) * 0.609524314896 + os_dry_x4;
-        os_dry_x4 = os_dry_e;
-        os_dry_y4 = os_dry_t4;
-        os_dry_e = os_dry_t4;
-        f32<> os_dry_t5 = (os_dry_o - os_dry_y5) * 0.738503841119 + os_dry_x5;
-        os_dry_x5 = os_dry_o;
-        os_dry_y5 = os_dry_t5;
-        os_dry_o = os_dry_t5;
-        f32<> os_dry_t6 = (os_dry_e - os_dry_y6) * 0.849223810392 + os_dry_x6;
-        os_dry_x6 = os_dry_e;
-        os_dry_y6 = os_dry_t6;
-        os_dry_e = os_dry_t6;
-        f32<> os_dry_t7 = (os_dry_o - os_dry_y7) * 0.949742783705 + os_dry_x7;
-        os_dry_x7 = os_dry_o;
-        os_dry_y7 = os_dry_t7;
-        os_dry_o = os_dry_t7;
         f32<> os_dd_s0 = os_dry_o;
         f32<> os_dd_s1 = os_dry_e;
         f32<> os_dd_t0 = (os_dd_s0 - os_dd_y0) * 0.040633460924 + os_dd_x0;
@@ -784,11 +954,32 @@ component eb_soundbetterizer
         os_dd_s1 = os_dd_t7;
         f32<> os_dd = 0.5 * (os_dd_s0 + os_dd_s1);
 
-        // ---- Match: follow the input's loudness (power over about 0.4 s), within -24 .. +12 dB ----
+        // ---- lookahead limiter: min-hold of the needed gain over n samples, instant attack and a release on that,
+        // then a box average over n: the gain reaches each peak's target exactly when that sample leaves the delay ----
+        if (lm_magic != 731)
+        {
+            lm_magic = 731;
+            lm_wp = 0;
+            lm_env = 1.0;
+            lm_g = 1.0;
+            i32 j = 0;
+            while (j < 250)
+            {
+                lm_wet[j] = 0.0;
+                lm_dry[j] = 0.0;
+                lm_gt[j] = 1.0;
+                lm_eb[j] = 1.0;
+                j = j + 1;
+            }
+        }
+        i32 ln = cast(bound(floor(0.001 * sr + 0.5), 1.0, 250.0), i32);
+        f32<> lw = os_wd * dbgain(a * m_clip * dv);
+        // Match before the limiter (input loudness over about 0.4 s, within -24 .. +12 dB): matched, the peaks mostly stay
+        // under the ceiling and the limiter leaves the transients alone; with Match off the limiter does the loudness
         f32 kp = 1.0 - exp(-1.0 / (0.4 * sr));
         f32 km = 1.0 - exp(-1.0 / (0.2 * sr));
         p_in = p_in + kp * (0.5 * (x[0] * x[0] + x[1] * x[1]) - p_in);
-        p_wet = p_wet + kp * (0.5 * (wet[0] * wet[0] + wet[1] * wet[1]) - p_wet);
+        p_wet = p_wet + kp * (0.5 * (lw[0] * lw[0] + lw[1] * lw[1]) - p_wet);
         f32 tgt = 1.0;
         if (match_on)
         {
@@ -799,7 +990,55 @@ component eb_soundbetterizer
             }
         }
         mg = mg + km * (tgt - mg);
-        f32<> y = (os_dd * (1.0 - m) + wet * (mg * m)) * dbgain(bound(output, -24.0, 12.0));
+        lw = lw * mg;
+        f32 lpk = fmax(0.000000001, fmax(fabs(lw[0]), fabs(lw[1])));
+        lm_gt[lm_wp] = fmin(1.0, 0.9440608762859234 / lpk);
+        lm_wet[lm_wp] = lw;
+        lm_dry[lm_wp] = os_dd;
+        f32 gmin = 1.0;
+        i32 k = 0;
+        while (k < ln)
+        {
+            i32 idx = lm_wp - k;
+            if (idx < 0)
+            {
+                idx = idx + 250;
+            }
+            gmin = fmin(gmin, lm_gt[idx]);
+            k = k + 1;
+        }
+        f32 lrel = exp(-1.0 / (0.1 * sr));
+        lm_env = lrel * lm_env + (1.0 - lrel) * gmin;
+        lm_env = fmin(lm_env, gmin);
+        lm_eb[lm_wp] = lm_env;
+        f32 gsum = 0.0;
+        k = 0;
+        while (k < ln)
+        {
+            i32 idx2 = lm_wp - k;
+            if (idx2 < 0)
+            {
+                idx2 = idx2 + 250;
+            }
+            gsum = gsum + lm_eb[idx2];
+            k = k + 1;
+        }
+        lm_g = gsum / cast(ln, f32);
+        i32 rp = lm_wp - ln + 1;
+        if (rp < 0)
+        {
+            rp = rp + 250;
+        }
+        f32<> wd = lm_wet[rp] * lm_g;
+        f32<> wet = <bound(wd[0], -0.9660508789898133, 0.9660508789898133), bound(wd[1], -0.9660508789898133, 0.9660508789898133)>;
+        f32<> dryd = lm_dry[rp];
+        lm_wp = lm_wp + 1;
+        if (lm_wp >= 250)
+        {
+            lm_wp = 0;
+        }
+
+        f32<> y = (dryd * (1.0 - m) + wet * m) * dbgain(bound(output, -24.0, 12.0));
         out = y;
 
         // ---- display ----
@@ -812,19 +1051,21 @@ component eb_soundbetterizer
         f32 ou_n = bound((8.685889638 * log(fmax(0.000001, out_env)) - -60.0) / 66.0, 0.0, 1.0);
         out_hold = fmax(ou_n, out_hold - 0.2 / sr);
         f32 ou_p = (floor(ou_n * 240.0 + 0.5) * 256.0 + floor(bound(out_hold, 0.0, 1.0) * 240.0 + 0.5)) / 65536.0;
-        f32 glo_n = bound((-lo_gr - 0.0) / 24.0, 0.0, 1.0);
+        f32 glo_n = bound((-lo_gr - 0.0) / 12.0, 0.0, 1.0);
         lo_hold = fmax(glo_n, lo_hold - 0.5 / sr);
         f32 glo_p = (floor(glo_n * 240.0 + 0.5) * 256.0 + floor(bound(lo_hold, 0.0, 1.0) * 240.0 + 0.5)) / 65536.0;
-        f32 gmi_n = bound((-mi_gr - 0.0) / 24.0, 0.0, 1.0);
+        f32 gmi_n = bound((-mi_gr - 0.0) / 12.0, 0.0, 1.0);
         mi_hold = fmax(gmi_n, mi_hold - 0.5 / sr);
         f32 gmi_p = (floor(gmi_n * 240.0 + 0.5) * 256.0 + floor(bound(mi_hold, 0.0, 1.0) * 240.0 + 0.5)) / 65536.0;
-        f32 ghi_n = bound((-hi_gr - 0.0) / 24.0, 0.0, 1.0);
+        f32 ghi_n = bound((-hi_gr - 0.0) / 12.0, 0.0, 1.0);
         hi_hold = fmax(ghi_n, hi_hold - 0.5 / sr);
         f32 ghi_p = (floor(ghi_n * 240.0 + 0.5) * 256.0 + floor(bound(hi_hold, 0.0, 1.0) * 240.0 + 0.5)) / 65536.0;
-        f32 cl_n = bound(8.685889638 * log(fmax(1.0, pre_pk / fmax(post_pk, 0.000001))) / 12.0, 0.0, 1.0);
+        // MSTR bar: the master compressor's and the limiter's reduction together
+        f32 cl_db = -ms_gr - 8.685889638 * log(fmax(0.000001, lm_g));
+        f32 cl_n = bound(cl_db / 12.0, 0.0, 1.0);
         clip_hold = fmax(cl_n, clip_hold - 1.0 / sr);
         f32 mg_n = bound((8.685889638 * log(fmax(0.000001, mg)) + 24.0) / 36.0, 0.0, 1.0);
         display = <glo_p, gmi_p, ghi_p, ou_p>;
-        display2 = <(cast(md, f32) + a * 0.99) / 4.0, in_p, mg_n, clip_hold>;
+        display2 = <(cast(md, f32) + bound(amount, 0.0, 100.0) * 0.0099) / 4.0, in_p, mg_n, clip_hold>;
     }
 }

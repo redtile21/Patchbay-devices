@@ -18,7 +18,7 @@ def crossover():
     """Impulse through the crossover: the summed bands must be flat (allpass), each band must roll off."""
     n = 16384
     xo = ref.Crossover()
-    c1, c2 = ref.coefs(ref.F1, SR), ref.coefs(ref.F2, SR)
+    c1, c2 = ref.coefs(170.0, SR), ref.coefs(3500.0, SR)
     out = np.zeros((n, 4))
     for i in range(n):
         v = np.array([1.0, 1.0]) if i == 0 else np.zeros(2)
@@ -76,7 +76,7 @@ def levels():
 def hot():
     """Peak level with everything driven: Loud, Amount 100%, Drive 200% on a 3 kHz tone at 0 dBFS."""
     x = tone(3000, 0.0, 0.5)
-    y = ref.process(x, SR, mode=3, amount=100, drive=200, match=False)
+    y = ref.process(x, SR, mode=3, amount=100, drive=100, match=False)
     print(f"hot 3 kHz: peak {db(np.abs(y).max()):+.2f} dBFS")
     assert np.abs(y).max() < 1.0
 

@@ -9,27 +9,29 @@ Status: in development, not released yet (not in `../Bitwig-6.1.7/`).
 
 | Control | What it does |
 | --- | --- |
-| Amount | How much. Compression, saturation, width and clipping all rise together. |
-| Drive | Scales the saturation and clipper drive, 0 to 200% (100% is the voicing as designed). |
-| Mix | Dry/wet. The dry path is delayed to stay in phase with the processed sound. |
+| Amount | How much. Compression, saturation, width, band levels and limiting all rise together. 60% is the mode as voiced; above that it pushes harder. |
+| Drive | Saturation and the drive into the limiter. 40% is the voicing as designed, 80% doubles it, 100% goes further. |
+| Mix | Dry/wet. The dry path is delayed (including the limiter's 1 ms lookahead) to stay in phase with the processed sound. |
 | Output | Output gain, -24 to +12 dB. |
-| Mode | **Glue** gentle and even; **Punch** slower attack on the lows and mids, more low end; **Air** brighter, wider top; **Loud** fast and heavy, clipper pushed. |
+| Mode | **Smooth** every band compressed, lows lifted and narrowed, mids widened; **Tone** a gain lift per band (mids most) into a soft master compressor; **Heavy** every band driven hard, lower high crossover; **Mids** only the mids, driven, into a limiter. Voiced after the A-D presets of FL Studio's Soundgoodizer. |
 | Match | On by default: keeps the output as loud as the input (within -24 to +12 dB), so you hear the change and not just more level. |
 
-The display shows input and output meters, gain reduction per band (L, M, H), how hard the clipper works (CLIP), the
+The display shows input and output meters, gain reduction per band (L, M, H), how hard the master compressor and limiter work (MSTR), the
 Match gain (GAIN: blue above the line is a boost, amber below a cut) and the mode's name.
 
 ## How it works
 
 ```
-in -> 3-band Linkwitz-Riley crossover (150 Hz, 2.5 kHz; the bands add back up flat)
-        low / mid / high: compressor -> (high: width) -> 2x oversampled saturation
-   -> sum at 2x -> soft clipper (-0.3 dBFS) -> back to 1x -> soft ceiling
-   -> Match -> Mix with the dry signal -> Output -> out
+in -> 3-band Linkwitz-Riley crossover (frequencies per mode; the bands add back up flat)
+        low / mid / high: pre gain -> compressor curve -> stereo width -> 2x oversampled saturation -> post gain
+   -> sum at 2x -> mix with the dry (LMH mix) -> master compressor -> back to 1x
+   -> Match -> lookahead limiter (1 ms, ceiling -0.3 dBFS, no clipping) -> Mix with the dry signal -> Output -> out
 ```
 
-Each mode sets, per band, how far the threshold drops at Amount 100%, the ratio, attack, release, saturation drive and
-an EQ lift, plus the high band's width and the clipper drive. All of that is in `source/modes.py`.
+Each mode sets, per band and for the master, the gains, the curve (threshold, ratio, knee, makeup), saturation, width
+and timing, plus the crossover frequencies and the LMH mix. Amount moves all of it from neutral to the mode's values.
+All of that is in `source/modes.py`. The values were fitted against Soundgoodizer A-D renders of the same audio:
+per-band level change, dynamics and width, total loudness and crest factor.
 
 ## Building
 

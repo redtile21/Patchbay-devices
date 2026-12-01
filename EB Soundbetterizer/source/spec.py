@@ -2,20 +2,20 @@
 SPEC = {
     "keywords": "elodea blackstar EB soundbetterizer enhancer multiband compressor saturation maximizer one knob",
     "decimals": [
-        ("Amount", "AMOUNT", 0.0, 100.0, 50.0, 0, "How much: compression, saturation, width and clipping all rise together", "amount"),
-        ("Drive", "DRIVE", 0.0, 200.0, 100.0, 0, "Scales the saturation and clipper drive (100% is the voicing as designed)", "drive"),
+        ("Amount", "AMOUNT", 0.0, 100.0, 30.0, 0, "How much: compression, saturation, width and level all rise together; 60% is the mode as voiced, above pushes harder", "amount"),
+        ("Drive", "DRIVE", 0.0, 100.0, 40.0, 0, "Saturation and limiter drive (40% is the voicing as designed, 80% doubles it)", "drive"),
         ("Mix", "MIX", 0.0, 100.0, 100.0, 0, "Dry/wet mix in percent", "mix"),
         ("Output", "OUTPUT", -24.0, 12.0, 0.0, 1, "Output gain in dB", "output"),
     ],
     "cols": 2, "display_w": 60,
     "knob_pos": [(0, 0), (1, 0), (0, 1), (1, 1)],
-    "knob_size": 1, "knob_w": 15, "knob_h": 12, "pitch_x": 16, "pitch_y": 12, "row0": 0, "chooser_style": 0, "revision": 1,
+    "knob_size": 1, "knob_w": 15, "knob_h": 12, "pitch_x": 16, "pitch_y": 12, "row0": 0, "chooser_style": 0, "revision": 3,
     # Option cells (shared frame): (column, row, title, controls[, width])
     "cells": [(0, 2, 'MODE', ['MODE']), (1, 2, 'MATCH', ['MATCH'])],
     "meters": {}, "vectors": 2, "display_h": 51,
     "choices": [
-        ("Mode", "MODE", ("Glue", "Punch", "Air", "Loud"), 0,
-         "Glue: gentle and even. Punch: slower attack on the lows and mids, more low end. Air: brighter and wider top. Loud: fast and heavy, clipper pushed", "mode"),
+        ("Mode", "MODE", ("Smooth", "Tone", "Heavy", "Mids"), 0,
+         "Smooth: every band compressed, lows lifted and narrowed, mids widened. Tone: a gain lift per band into a soft master compressor. Heavy: every band driven hard. Mids: only the mids, driven, into a limiter", "mode"),
     ],
     # name, identifier, default, tooltip, nitro port, (column, y, width), icon
     "toggles": [
