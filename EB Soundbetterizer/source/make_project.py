@@ -6,9 +6,10 @@ sys.path.insert(0, str(HERE))
 from spec import SPEC
 import meta
 controls = []
+big = SPEC.get("big_knob")
 for d in SPEC["decimals"]:
     controls.append({"parameter": d[1], "widgetClass": 1687, "drawOwners": ["native"], "inputOwner": "native",
-                     "knobSize": SPEC.get("knob_size", 3), "gestures": ["drag", "reset"], "defaultNormalized": (d[4] - d[2]) / (d[3] - d[2])})
+                     "knobSize": big[1] if big and d[0] == big[0] else SPEC.get("knob_size", 3), "gestures": ["drag", "reset"], "defaultNormalized": (d[4] - d[2]) / (d[3] - d[2])})
 for c in SPEC["choices"]:
     n = len(c[2])
     controls.append({"parameter": c[1], "widgetClass": 1714, "drawOwners": ["native"], "inputOwner": "native",

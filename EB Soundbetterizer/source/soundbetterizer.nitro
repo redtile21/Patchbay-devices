@@ -3,11 +3,9 @@ component eb_soundbetterizer
 {
     audio_inport in;
     audio_inport f32 amount = 30.0;
-    audio_inport f32 drive = 40.0;
     audio_inport f32 mix = 100.0;
     audio_inport f32 output = 0.0;
     value_inport i32 mode;
-    value_inport bool match_on;
 
     audio_outport out;
     audio_outport f32<4> display;
@@ -175,9 +173,6 @@ component eb_soundbetterizer
     f32 m_f2 = 3500.0;
     f32 m_lmh = 1.0;
     f32 m_clip = 0.0;
-    f32 p_in = 0.0;
-    f32 p_wet = 0.0;
-    f32 mg = 1.0;
     f32 in_env = 0.0;
     f32 out_env = 0.0;
     f32 in_hold = 0.0;
@@ -342,9 +337,6 @@ component eb_soundbetterizer
         os_dd_y6 = 0.0;
         os_dd_x7 = 0.0;
         os_dd_y7 = 0.0;
-        p_in = 0.0;
-        p_wet = 0.0;
-        mg = 1.0;
         in_env = 0.0;
         out_env = 0.0;
         in_hold = 0.0;
@@ -357,9 +349,9 @@ component eb_soundbetterizer
     {
         f32 sr = EC.samplerate;
         f32<> x = in;
-        // Amount: the mode's values at AMOUNT_FULL, extrapolated above it; Drive: 1 at half of DRIVE_FULL, 2 at DRIVE_FULL
+        // One knob: the mode's values at AMOUNT_FULL (extrapolated above it); the drive doubles along with it, up to DRIVE_MAX
         f32 a = bound(amount, 0.0, 100.0) * 0.016666666666666666;
-        f32 dv = bound(drive, 0.0, 100.0) * 0.025;
+        f32 dv = fmin(2.5, 2.0 * a);
         f32 m = bound(mix, 0.0, 100.0) * 0.01;
         i32 md = mode;
         if (md == 0)
@@ -974,23 +966,6 @@ component eb_soundbetterizer
         }
         i32 ln = cast(bound(floor(0.001 * sr + 0.5), 1.0, 250.0), i32);
         f32<> lw = os_wd * dbgain(a * m_clip * dv);
-        // Match before the limiter (input loudness over about 0.4 s, within -24 .. +12 dB): matched, the peaks mostly stay
-        // under the ceiling and the limiter leaves the transients alone; with Match off the limiter does the loudness
-        f32 kp = 1.0 - exp(-1.0 / (0.4 * sr));
-        f32 km = 1.0 - exp(-1.0 / (0.2 * sr));
-        p_in = p_in + kp * (0.5 * (x[0] * x[0] + x[1] * x[1]) - p_in);
-        p_wet = p_wet + kp * (0.5 * (lw[0] * lw[0] + lw[1] * lw[1]) - p_wet);
-        f32 tgt = 1.0;
-        if (match_on)
-        {
-            tgt = mg;
-            if (p_in > 0.000000001)
-            {
-                tgt = bound(sqrt(p_in / fmax(p_wet, 0.000000000001)), 0.06309573444801933, 3.9810717055349722);
-            }
-        }
-        mg = mg + km * (tgt - mg);
-        lw = lw * mg;
         f32 lpk = fmax(0.000000001, fmax(fabs(lw[0]), fabs(lw[1])));
         lm_gt[lm_wp] = fmin(1.0, 0.9440608762859234 / lpk);
         lm_wet[lm_wp] = lw;
@@ -1064,8 +1039,7 @@ component eb_soundbetterizer
         f32 cl_db = -ms_gr - 8.685889638 * log(fmax(0.000001, lm_g));
         f32 cl_n = bound(cl_db / 12.0, 0.0, 1.0);
         clip_hold = fmax(cl_n, clip_hold - 1.0 / sr);
-        f32 mg_n = bound((8.685889638 * log(fmax(0.000001, mg)) + 24.0) / 36.0, 0.0, 1.0);
         display = <glo_p, gmi_p, ghi_p, ou_p>;
-        display2 = <(cast(md, f32) + bound(amount, 0.0, 100.0) * 0.0099) / 4.0, in_p, mg_n, clip_hold>;
+        display2 = <(cast(md, f32) + bound(amount, 0.0, 100.0) * 0.0099) / 4.0, in_p, 0.0, clip_hold>;
     }
 }

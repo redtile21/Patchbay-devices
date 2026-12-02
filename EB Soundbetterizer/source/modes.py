@@ -23,7 +23,7 @@ LIM_LA = 1.0    # lookahead, ms (the wet and dry paths are delayed by this much)
 LIM_REL = 100.0 # release, ms
 LIM_MAX = 250   # most lookahead samples (buffer size; 1 ms at 192 kHz fits)
 AMOUNT_FULL = 60.0  # Amount (%) where a mode reaches the values below; higher pushes past them
-DRIVE_FULL = 80.0   # Drive (%) that doubles the saturation and limiter drive (the old 200%); 40% is the voicing as designed
+DRIVE_MAX = 2.5     # the drive (saturation and limiter) is 2x the Amount fraction: 1 at 30%, 2 at 60%, capped here (from 75%)
 SAT_BASE = 0.3  # saturator input gain at Amount 0 (th(x * g) / g is nearly linear there)
 
 NEUTRAL = dict(pre=0.0, thr=0.0, ratio=1.0, knee=0.0, makeup=0.0, post=0.0, sat=0.0, width=1.0, att=3.0, rel=120.0)

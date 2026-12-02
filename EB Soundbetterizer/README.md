@@ -9,15 +9,12 @@ Status: in development, not released yet (not in `../Bitwig-6.1.7/`).
 
 | Control | What it does |
 | --- | --- |
-| Amount | How much. Compression, saturation, width, band levels and limiting all rise together. 60% is the mode as voiced; above that it pushes harder. |
-| Drive | Saturation and the drive into the limiter. 40% is the voicing as designed, 80% doubles it, 100% goes further. |
+| Amount | The big knob: how much. Compression, saturation, drive, width, band levels and limiting all rise together. 60% is the mode as voiced; above that it pushes harder. |
 | Mix | Dry/wet. The dry path is delayed (including the limiter's 1 ms lookahead) to stay in phase with the processed sound. |
 | Output | Output gain, -24 to +12 dB. |
 | Mode | **Smooth** every band compressed, lows lifted and narrowed, mids widened; **Tone** a gain lift per band (mids most) into a soft master compressor; **Heavy** every band driven hard, lower high crossover; **Mids** only the mids, driven, into a limiter. Voiced after the A-D presets of FL Studio's Soundgoodizer. |
-| Match | On by default: keeps the output as loud as the input (within -24 to +12 dB), so you hear the change and not just more level. |
 
-The display shows input and output meters, gain reduction per band (L, M, H), how hard the master compressor and limiter work (MSTR), the
-Match gain (GAIN: blue above the line is a boost, amber below a cut) and the mode's name.
+The display shows input and output meters, gain reduction per band (L, M, H), how hard the master compressor and limiter work (MSTR) and the mode's name.
 
 ## How it works
 
@@ -25,7 +22,7 @@ Match gain (GAIN: blue above the line is a boost, amber below a cut) and the mod
 in -> 3-band Linkwitz-Riley crossover (frequencies per mode; the bands add back up flat)
         low / mid / high: pre gain -> compressor curve -> stereo width -> 2x oversampled saturation -> post gain
    -> sum at 2x -> mix with the dry (LMH mix) -> master compressor -> back to 1x
-   -> Match -> lookahead limiter (1 ms, ceiling -0.3 dBFS, no clipping) -> Mix with the dry signal -> Output -> out
+   -> lookahead limiter (1 ms, ceiling -0.3 dBFS, no clipping) -> Mix with the dry signal -> Output -> out
 ```
 
 Each mode sets, per band and for the master, the gains, the curve (threshold, ratio, knee, makeup), saturation, width

@@ -39,7 +39,7 @@
   },
   "preflight": {
     "profile": "bitwig-6.1.3-hybrid",
-    "expectedNitroInputs": 6,
+    "expectedNitroInputs": 5,
     "expectedNitroOutputs": 3,
     "maxDrawingVectors": 2,
     "requiredAudioInputSourceClassId": 1371,
@@ -57,26 +57,12 @@
             "native"
           ],
           "inputOwner": "native",
-          "knobSize": 1,
+          "knobSize": 3,
           "gestures": [
             "drag",
             "reset"
           ],
           "defaultNormalized": 0.3
-        },
-        {
-          "parameter": "DRIVE",
-          "widgetClass": 1687,
-          "drawOwners": [
-            "native"
-          ],
-          "inputOwner": "native",
-          "knobSize": 1,
-          "gestures": [
-            "drag",
-            "reset"
-          ],
-          "defaultNormalized": 0.4
         },
         {
           "parameter": "MIX",

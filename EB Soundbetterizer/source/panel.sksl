@@ -1,6 +1,6 @@
 // audioLow:    low, mid, high band gain reduction, output level: each lane (now * 256 + hold) / 65536, 0..240 steps
 //              (gain reduction 0..12 dB, levels -60..+6 dB)
-// audioMedium: (mode + amount * 0.99) / 4, input level (packed as above), Match gain (0..1 = -24..+12 dB), master compressor + clipper reduction (0..1 = 0..12 dB)
+// audioMedium: (mode + amount * 0.99) / 4, input level (packed as above), unused, master compressor + limiter reduction (0..1 = 0..12 dB)
 uniform float4 audioLow;
 uniform float4 audioMedium;
 
@@ -184,48 +184,34 @@ half4 main(float2 fragCoord) {
     float2 inl = unpack(audioMedium.y);
     float mq = audioMedium.x * 4.;
     float md = floor(mq + .001);
-    float mg = audioMedium.z;
     float cl = audioMedium.w;
 
     color = meterpx(p, color, 6., 26., inl.x, inl.y, -1.);
     color = meterpx(p, color, 214., 234., ou.x, ou.y, -1.);
     color = grbar(p, color, 44., 68., glo, float3(.96, .44, .12));
-    color = grbar(p, color, 80., 104., gmi, float3(.98, .56, .16));
-    color = grbar(p, color, 116., 140., ghi, float3(1., .70, .26));
-    // Master: the master compressor's and the soft clipper's reduction together (0..12 dB), red.
-    color = grbar(p, color, 154., 166., float2(cl, 0.), float3(.95, .32, .20));
-    // Match gain from its 0 dB line (2/3 up): blue above for a boost, amber below for a cut.
-    if (p.x >= 188. && p.x < 200. && p.y >= MT && p.y <= MB) {
-        float lv = (MB - p.y) / MH;
-        float z = 24. / 36.;
-        color = float3(.040, .042, .048);
-        if (lv > z && lv < mg) color = blue;
-        if (lv < z && lv > mg) color = amber;
-        if (abs(lv - z) < .006) color = float3(.45, .47, .50);
-    }
-
-    // Header: input peak, the mode's name, Match gain, output peak.
+    color = grbar(p, color, 82., 106., gmi, float3(.98, .56, .16));
+    color = grbar(p, color, 120., 144., ghi, float3(1., .70, .26));
+    // Master: the master compressor's and the limiter's reduction together (0..12 dB), red.
+    color = grbar(p, color, 162., 186., float2(cl, 0.), float3(.95, .32, .20));
+    // Header: input peak, the mode's name, output peak.
     float ipk = inl.y * 66. - 60.;
     float opk = ou.y * 66. - 60.;
-    float mgdb = mg * 36. - 24.;
     if (number(p, float2(4., 6.), 10., ipk) > .5) color = numcol(ipk, -.1);
     if (number(p, float2(204., 6.), 10., opk) > .5) color = numcol(opk, -.1);
-    if (number(p, float2(172., 7.), 8., mgdb) > .5) color = txt;
     float w = 0.;
-    if (abs(p.y - 11.) < 9. && abs(p.x - 92.) < 40.) {
-        if (md < .5) w = word(p, 92., 16., 10., 19., 13., 15., 15., 20., 8.);
-        else if (md < 1.5) w = word(p, 92., 16., 10., 20., 15., 14., 5., 0., 0.);
-        else if (md < 2.5) w = word(p, 92., 16., 10., 8., 5., 1., 22., 25., 0.);
-        else w = word(p, 92., 16., 10., 13., 9., 4., 19., 0., 0.);
+    if (abs(p.y - 11.) < 9. && abs(p.x - 120.) < 40.) {
+        if (md < .5) w = word(p, 120., 16., 10., 19., 13., 15., 15., 20., 8.);
+        else if (md < 1.5) w = word(p, 120., 16., 10., 20., 15., 14., 5., 0., 0.);
+        else if (md < 2.5) w = word(p, 120., 16., 10., 8., 5., 1., 22., 25., 0.);
+        else w = word(p, 120., 16., 10., 13., 9., 4., 19., 0., 0.);
     }
     if (w > .5) color = blue;
     // Captions (shared frame) under the meters and bars.
     color = caption(p, color, 16., 9., 14., 0., 0., 0.);
     color = caption(p, color, 56., 12., 0., 0., 0., 0.);
-    color = caption(p, color, 92., 13., 0., 0., 0., 0.);
-    color = caption(p, color, 128., 8., 0., 0., 0., 0.);
-    color = caption(p, color, 159., 13., 19., 20., 18., 0.);
-    color = caption(p, color, 194., 7., 1., 9., 14., 0.);
+    color = caption(p, color, 94., 13., 0., 0., 0., 0.);
+    color = caption(p, color, 132., 8., 0., 0., 0., 0.);
+    color = caption(p, color, 174., 13., 19., 20., 18., 0.);
     color = caption(p, color, 224., 15., 21., 20., 0., 0.);
     return half4(half3(color), 1.);
 }

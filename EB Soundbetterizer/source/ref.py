@@ -12,7 +12,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from halfband import COEFS  # noqa: E402
 
-from modes import MODES, CEIL_DB, SAT_BASE, AMOUNT_FULL, DRIVE_FULL, LIM_DB, LIM_LA, LIM_REL, LIM_MAX  # noqa: E402
+from modes import MODES, CEIL_DB, SAT_BASE, AMOUNT_FULL, DRIVE_MAX, LIM_DB, LIM_LA, LIM_REL, LIM_MAX  # noqa: E402
 
 K = math.sqrt(2.0)
 
@@ -142,12 +142,14 @@ def scaled(b, a, dv):
                 width=max(0.0, 1.0 + a * (b["width"] - 1.0)), att=b["att"], rel=b["rel"])
 
 
-def process(x, sr, mode=0, amount=30.0, mix=100.0, output=0.0, drive=40.0, match=True, meters=False):
+def process(x, sr, mode=0, amount=30.0, mix=100.0, output=0.0, drive=None, match=False, meters=False):
+    """drive=None (the device) follows Amount; a number overrides it (the old Drive knob, 0..100). match=True is the
+    old Match (kept for offline comparisons only)."""
     n = len(x)
     y = np.zeros_like(x)
     md = MODES[mode]
     a = max(0.0, min(100.0, amount)) / AMOUNT_FULL
-    dv = max(0.0, min(100.0, drive)) * 2.0 / DRIVE_FULL
+    dv = min(DRIVE_MAX, 2.0 * a) if drive is None else max(0.0, min(100.0, drive)) * 2.0 / 80.0
     cfg = [scaled(b, a, dv) for b in md["bands"]]
     mc = scaled(md["master"], a, dv)
     cg = dbgain(a * md["clip"] * dv)
