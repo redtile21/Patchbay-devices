@@ -18,6 +18,21 @@ Status: in development, not released yet (not in `../Bitwig-6.1.7/`).
 
 The display shows input and output meters, gain reduction per band (L, M, H), how hard the master compressor and limiter work (MSTR) and the mode's name.
 
+## Presets
+
+`presets/` holds the factory presets, built by `presets/make_presets.py` from `presets/templates/Init.bwpreset` (saved
+from Bitwig at default settings; save a new one when the controls or panel change):
+
+| Preset | Settings |
+| --- | --- |
+| Init | Smooth, Amount 30% |
+| Drum Bus | Heavy, 40%, Mix 70%, Punch |
+| Vocal Lift | Mids, 35% |
+| Bass Fatten | Tone, 45% |
+| Pad Widen | Tone, 50%, 4x |
+| Mix Glue | Smooth, 20%, Mix 50% |
+| Loud & Proud | Smooth, 75% |
+
 ## How it works
 
 ```
