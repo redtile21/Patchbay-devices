@@ -1,4 +1,4 @@
-"""Offline checks of the Soundbetterizer DSP (ref.py). Run: <blueprint venv python> test_dsp.py [crossover|all]"""
+"""Offline checks of the Enhance DSP (ref.py). Run: <blueprint venv python> test_dsp.py [crossover|all]"""
 import math
 import sys
 
@@ -74,17 +74,22 @@ def levels():
 
 
 def hot():
-    """Peak level with everything driven: Loud, Amount 100%, Drive 200% on a 3 kHz tone at 0 dBFS."""
+    """Peak level with everything driven: Mids, Amount 100%, Drive 200% on a 3 kHz tone at 0 dBFS; and every mode at
+    Amount 100% with Punch and 4x."""
     x = tone(3000, 0.0, 0.5)
     y = ref.process(x, SR, mode=3, amount=100, drive=100, match=False)
     print(f"hot 3 kHz: peak {db(np.abs(y).max()):+.2f} dBFS")
     assert np.abs(y).max() < 1.0
+    for mode in range(4):
+        y = ref.process(x, SR, mode=mode, amount=100, punch=True, os4=True)
+        print(f"  {ref.MODES[mode]['name']} punch 4x: peak {db(np.abs(y).max()):+.2f} dBFS")
+        assert np.isfinite(y).all() and np.abs(y).max() < 1.0
 
 
 def dry():
     """Amount 0 and Mix 0 both give the input back (allpassed) at unity level."""
     x = tone(1000, -12.0, 0.5)
-    for kw in ({"amount": 0, "match": False}, {"mix": 0}):
+    for kw in ({"amount": 0, "match": False}, {"mix": 0}, {"amount": 0, "os4": True}, {"mix": 0, "os4": True}):
         y = ref.process(x, SR, **kw)
         print(f"  {kw}: rms {db(np.sqrt((y[12000:]**2).mean())):+.3f} vs in {db(np.sqrt((x[12000:]**2).mean())):+.3f}")
 

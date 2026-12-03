@@ -1,5 +1,0 @@
-NAME = "EB Soundbetterizer"
-PROJECT_ID = "elodea-blackstar.soundbetterizer"
-UUID = "a01a36c4-2e56-4f21-bb62-95c5f9e54be4"
-DESCRIPTION = "Elodea Blackstar one-knob enhancer: three-band compression and saturation, width and a soft clipper, with four voicings."
-NITRO = "soundbetterizer.nitro"

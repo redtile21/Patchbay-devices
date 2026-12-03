@@ -1,4 +1,4 @@
-# EB Soundbetterizer
+# EB Enhance
 
 A one-knob enhancer for Bitwig Studio: turn up **Amount** and the sound gets denser, warmer and louder in one
 move. Native (Nitro) Audio FX device, loaded with Patchbay's **Nitro Devices** framework.
@@ -13,6 +13,8 @@ Status: in development, not released yet (not in `../Bitwig-6.1.7/`).
 | Mix | Dry/wet. The dry path is delayed (including the limiter's 1 ms lookahead) to stay in phase with the processed sound. |
 | Output | Output gain, -24 to +12 dB. |
 | Mode | **Smooth** every band compressed, lows lifted and narrowed, mids widened; **Tone** a gain lift per band (mids most) into a soft master compressor; **Heavy** every band driven hard, lower high crossover; **Mids** only the mids, driven, into a limiter. Voiced after the A-D presets of FL Studio's Soundgoodizer. |
+| Punch | Keeps drum hits: the compressors attack 3x slower and the limiter is pushed 60% less. On a drum loop at Amount 100% that keeps 1.5-4.5 dB more crest (peak over loudness); the price is as much loudness. |
+| 4x | 4x oversampling on the saturation instead of 2x. Matters when Amount is pushed in Tone (high notes alias at 2x: -36 dB at 7 kHz, -66 dB at 4x); the other modes are already clean at 2x. Costs more CPU and a few samples more delay. |
 
 The display shows input and output meters, gain reduction per band (L, M, H), how hard the master compressor and limiter work (MSTR) and the mode's name.
 
@@ -20,7 +22,7 @@ The display shows input and output meters, gain reduction per band (L, M, H), ho
 
 ```
 in -> 3-band Linkwitz-Riley crossover (frequencies per mode; the bands add back up flat)
-        low / mid / high: pre gain -> compressor curve -> stereo width -> 2x oversampled saturation -> post gain
+        low / mid / high: pre gain -> compressor curve -> stereo width -> 2x (or 4x) oversampled saturation -> post gain
    -> sum at 2x -> mix with the dry (LMH mix) -> master compressor -> back to 1x
    -> lookahead limiter (1 ms, ceiling -0.3 dBFS, no clipping) -> Mix with the dry signal -> Output -> out
 ```
@@ -39,7 +41,7 @@ compiler inputs. The device uses the EB unit framework (panel layout, knobs, fra
 `build-devices.sh` copies into the checkout.
 
 ```sh
-sh build.sh             # build/EB Soundbetterizer.bwdevice
+sh build.sh             # build/EB Enhance.bwdevice
 sh build.sh --install   # also copy it into Patchbay Launcher's device folder, then restart Bitwig
 ```
 
@@ -50,10 +52,10 @@ sh build.sh --install   # also copy it into Patchbay Launcher's device folder, t
 
 | File | |
 | --- | --- |
-| `modes.py` | The four voicings, crossover frequencies, clipper ceiling. Edit this to retune. |
-| `gen.py` | Writes `soundbetterizer.nitro` from `modes.py` (the build runs it). Don't edit the `.nitro` by hand. |
-| `ref.py`, `test_dsp.py` | A Python model of the same DSP and its checks: flat crossover, transparent at Amount 0, peaks under the ceiling, Match. Run `<blueprint>/.venv/bin/python source/test_dsp.py` (about 5 minutes; `crossover` alone is quick). |
-| `halfband.py` | 2x oversampling filters (copied from patchbay-mods). |
+| `modes.py` | The four voicings, crossover frequencies, ceiling, Punch amounts. Edit this to retune. |
+| `gen.py` | Writes `enhance.nitro` from `modes.py` (the build runs it). Don't edit the `.nitro` by hand. |
+| `ref.py`, `test_dsp.py` | A Python model of the same DSP and its checks: flat crossover, transparent at Amount 0 (also with 4x), peaks under the ceiling (also with Punch and 4x). Run `<blueprint>/.venv/bin/python source/test_dsp.py` (about 5 minutes; `crossover` alone is quick). |
+| `halfband.py` | Half-band oversampling filters (from patchbay-mods; a second stage makes 4x). |
 | `panel.sksl` | The display shader. |
 | `spec.py`, `meta.py`, `make_project.py`, `build.py` | Controls, identity (UUID) and the build glue used by the EB unit framework. |
 

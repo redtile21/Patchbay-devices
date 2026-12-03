@@ -1,4 +1,4 @@
-"""Generate soundbetterizer.nitro. The DSP mirrors ref.py (tested offline by test_dsp.py); the voicings come from modes.py.
+"""Generate enhance.nitro. The DSP mirrors ref.py (tested offline by test_dsp.py); the voicings come from modes.py.
 
 Chain: 3-band Linkwitz-Riley crossover -> per band: pre gain, compressor (the curve), width, 2x oversampled saturation,
 post gain -> sum at 2x -> LMH mix with the dry -> master compressor -> soft clipper -> back to 1x -> soft ceiling
@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import halfband as hb  # noqa: E402
-from modes import MODES, CEIL_DB, SAT_BASE, AMOUNT_FULL, DRIVE_MAX, LIM_DB, LIM_LA, LIM_REL, LIM_MAX  # noqa: E402
+from modes import MODES, CEIL_DB, SAT_BASE, AMOUNT_FULL, DRIVE_MAX, LIM_DB, LIM_LA, LIM_REL, LIM_MAX, PUNCH_ATT, PUNCH_LIM  # noqa: E402
 
 I = "        "
 K = math.sqrt(2.0)
@@ -19,6 +19,7 @@ BANDS = ("lo", "mi", "hi")
 KEYS = ("pre", "thr", "ratio", "knee", "makeup", "post", "sat", "width", "att", "rel")
 OS_UP = ("os_lo", "os_mi", "os_hi", "os_dry")
 OS_DOWN = ("os_wd", "os_dd")
+OS4 = ("q_lo", "q_mi", "q_hi", "q_dry", "r_lo", "r_mi", "r_hi", "r_dry")   # 4x: second up (q) and down (r) stages
 SVFS = ("x1a", "x1b", "x1c", "x2a", "x2b", "x2c", "xap")
 
 
@@ -81,7 +82,7 @@ def gain_computer(p, lvl):
 {I}f32 {p}_c = exp(-1.0 / ({p}_rel * 0.001 * sr));
 {I}if ({p}_tgt < {p}_gr)
 {I}{{
-{I}    {p}_c = exp(-1.0 / ({p}_att * 0.001 * sr));
+{I}    {p}_c = exp(-1.0 / ({p}_att * pa * 0.001 * sr));
 {I}}}
 {I}{p}_gr = {p}_c * {p}_gr + (1.0 - {p}_c) * {p}_tgt;
 """
@@ -96,8 +97,14 @@ def band(b):
           f"{I}f32 {b}_s = 0.5 * ({b}_w[0] - {b}_w[1]) * {b}_wd;\n"
           f"{I}{b}_w = <{b}_m + {b}_s, {b}_m - {b}_s>;\n")
     s += hb.up(f"os_{b}", f"{b}_w", I, "f32<>")
-    s += (f"{I}f32<> {b}_e = <sat(os_{b}_e[0], {b}_sg), sat(os_{b}_e[1], {b}_sg)> * {b}_g_post;\n"
-          f"{I}f32<> {b}_o = <sat(os_{b}_o[0], {b}_sg), sat(os_{b}_o[1], {b}_sg)> * {b}_g_post;\n")
+    sat = lambda v: f"<sat({v}[0], {b}_sg), sat({v}[1], {b}_sg)>"
+    J = I + "    "
+    s += f"{I}f32<> {b}_e = 0.0;\n{I}f32<> {b}_o = 0.0;\n{I}if (os4)\n{I}{{\n"
+    for half, src in (("a", f"os_{b}_e"), ("b", f"os_{b}_o")):
+        s += hb.up(f"q_{b}", src, J, "f32<>", f"q_{b}{half}")
+        s += hb.down(f"r_{b}", sat(f"q_{b}{half}_e"), sat(f"q_{b}{half}_o"), J, "f32<>", f"r_{b}{half}")
+    s += (f"{J}{b}_e = r_{b}a * {b}_g_post;\n{J}{b}_o = r_{b}b * {b}_g_post;\n{I}}}\n{I}else\n{I}{{\n"
+          f"{J}{b}_e = {sat(f'os_{b}_e')} * {b}_g_post;\n{J}{b}_o = {sat(f'os_{b}_o')} * {b}_g_post;\n{I}}}\n")
     return s
 
 
@@ -116,7 +123,7 @@ def main():
     for p in BANDS + ("ms",):
         state.append(f"    f32 {p}_gr = 0.0;\n    f32 {p}_hold = 0.0;\n")
         state.append("".join(f"    f32 {p}_{k} = 0.0;\n" for k in KEYS))
-    for p in OS_UP + OS_DOWN:
+    for p in OS_UP + OS_DOWN + OS4:
         state.append(hb.decl(p, "f32<2>"))
     state.append("    f32 m_f1 = 170.0;\n    f32 m_f2 = 3500.0;\n    f32 m_lmh = 1.0;\n    f32 m_clip = 0.0;\n"
                  ""
@@ -128,7 +135,7 @@ def main():
         resets.append(f"        {n}_1 = 0.0;\n        {n}_2 = 0.0;\n")
     for p in BANDS + ("ms",):
         resets.append(f"        {p}_gr = 0.0;\n        {p}_hold = 0.0;\n")
-    for p in OS_UP + OS_DOWN:
+    for p in OS_UP + OS_DOWN + OS4:
         resets.append(hb.reset(p))
     resets.append("        in_env = 0.0;\n        out_env = 0.0;\n"
                   "        in_hold = 0.0;\n        out_hold = 0.0;\n        clip_hold = 0.0;\n        lm_magic = 0;\n")
@@ -141,6 +148,14 @@ def main():
 {I}f32 dv = fmin({f(DRIVE_MAX)}, 2.0 * a);
 {I}f32 m = bound(mix, 0.0, 100.0) * 0.01;
 {I}i32 md = mode;
+{I}// Punch: slower compressor attacks and less limiter push, so drum hits get through
+{I}f32 pa = 1.0;
+{I}f32 pl = 1.0;
+{I}if (punch)
+{I}{{
+{I}    pa = {f(PUNCH_ATT)};
+{I}    pl = {f(PUNCH_LIM)};
+{I}}}
 """, mode_table()]
     # Crossover coefficients: g = tan(pi f / sr) (Nitro has no runtime tan), Q = 1/sqrt(2).
     for c, fr in (("c1", "m_f1"), ("c2", "m_f2")):
@@ -167,10 +182,16 @@ def main():
     for b in BANDS:
         body.append(band(b))
     body.append(hb.up("os_dry", "dry", I, "f32<>"))
+    # 4x: the dry (mixed in at 2x by LMH, and the Mix dry) goes through the same second up/down pair, staying in phase
+    body.append(f"{I}f32<> dq_e = os_dry_e;\n{I}f32<> dq_o = os_dry_o;\n{I}if (os4)\n{I}{{\n")
+    for half, src in (("a", "os_dry_e"), ("b", "os_dry_o")):
+        body.append(hb.up("q_dry", src, I + "    ", "f32<>", f"q_dry{half}"))
+        body.append(hb.down("r_dry", f"q_dry{half}_e", f"q_dry{half}_o", I + "    ", "f32<>", f"r_dry{half}"))
+    body.append(f"{I}    dq_e = r_drya;\n{I}    dq_o = r_dryb;\n{I}}}\n")
     body.append(f"""
 {I}// ---- LMH mix with the dry, master compressor on both 2x samples, back to 1x ----
-{I}f32<> we = (lo_e + mi_e + hi_e) * m_lmh + os_dry_e * (1.0 - m_lmh);
-{I}f32<> wo = (lo_o + mi_o + hi_o) * m_lmh + os_dry_o * (1.0 - m_lmh);
+{I}f32<> we = (lo_e + mi_e + hi_e) * m_lmh + dq_e * (1.0 - m_lmh);
+{I}f32<> wo = (lo_o + mi_o + hi_o) * m_lmh + dq_o * (1.0 - m_lmh);
 """)
     body.append(scaled("ms"))
     body.append(f"{I}we = we * ms_g_pre;\n{I}wo = wo * ms_g_pre;\n")
@@ -180,7 +201,7 @@ def main():
 {I}wo = wo * ms_g;
 """)
     body.append(hb.down("os_wd", "we", "wo", I, "f32<>"))
-    body.append(hb.down("os_dd", "os_dry_e", "os_dry_o", I, "f32<>"))
+    body.append(hb.down("os_dd", "dq_e", "dq_o", I, "f32<>"))
     body.append(f"""
 {I}// ---- lookahead limiter: min-hold of the needed gain over n samples, instant attack and a release on that,
 {I}// then a box average over n: the gain reaches each peak's target exactly when that sample leaves the delay ----
@@ -201,7 +222,7 @@ def main():
 {I}    }}
 {I}}}
 {I}i32 ln = cast(bound(floor({f(LIM_LA * 0.001)} * sr + 0.5), 1.0, {f(LIM_MAX)}), i32);
-{I}f32<> lw = os_wd * dbgain(a * m_clip * dv);
+{I}f32<> lw = os_wd * dbgain(a * m_clip * dv * pl);
 {I}f32 lpk = fmax(0.000000001, fmax(fabs(lw[0]), fabs(lw[1])));
 {I}lm_gt[lm_wp] = fmin(1.0, {f(10 ** ((CEIL_DB + LIM_DB) / 20))} / lpk);
 {I}lm_wet[lm_wp] = lw;
@@ -271,13 +292,15 @@ def main():
 """)
 
     src = f"""// Generated by gen.py from modes.py: edit those, not this file.
-component eb_soundbetterizer
+component eb_enhance
 {{
     audio_inport in;
     audio_inport f32 amount = 30.0;
     audio_inport f32 mix = 100.0;
     audio_inport f32 output = 0.0;
     value_inport i32 mode;
+    value_inport bool punch;
+    value_inport bool os4;
 
     audio_outport out;
     audio_outport f32<4> display;
@@ -323,8 +346,8 @@ component eb_soundbetterizer
 {"".join(body)}    }}
 }}
 """
-    (HERE / "soundbetterizer.nitro").write_text(src)
-    print(f"wrote soundbetterizer.nitro ({src.count(chr(10))} lines)")
+    (HERE / "enhance.nitro").write_text(src)
+    print(f"wrote enhance.nitro ({src.count(chr(10))} lines)")
 
 
 if __name__ == "__main__":

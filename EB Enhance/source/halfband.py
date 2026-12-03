@@ -22,21 +22,25 @@ def reset(p, indent="        "):
     return "".join(f"{indent}{p}_x{i} = 0.0;\n{indent}{p}_y{i} = 0.0;\n" for i in range(len(COEFS)))
 
 
-def _chain(p, a, b, indent, ty):
+def _chain(p, a, b, indent, ty, t=None):
+    t = t or p
     out = []
     for i in range(0, len(COEFS), 2):
         for k, var in ((i, a), (i + 1, b)):
-            out.append(f"{indent}{ty} {p}_t{k} = ({var} - {p}_y{k}) * {COEFS[k]} + {p}_x{k};\n"
-                       f"{indent}{p}_x{k} = {var};\n{indent}{p}_y{k} = {p}_t{k};\n{indent}{var} = {p}_t{k};\n")
+            out.append(f"{indent}{ty} {t}_t{k} = ({var} - {p}_y{k}) * {COEFS[k]} + {p}_x{k};\n"
+                       f"{indent}{p}_x{k} = {var};\n{indent}{p}_y{k} = {t}_t{k};\n{indent}{var} = {t}_t{k};\n")
     return "".join(out)
 
 
-def up(p, v, indent="        ", ty="f32"):
-    """Defines {p}_e and {p}_o: the two oversampled samples for input v, earlier first."""
-    return f"{indent}{ty} {p}_e = {v};\n{indent}{ty} {p}_o = {v};\n" + _chain(p, f"{p}_e", f"{p}_o", indent, ty)
+def up(p, v, indent="        ", ty="f32", t=None):
+    """Defines {t}_e and {t}_o (t defaults to p): the two oversampled samples for input v, earlier first. A chain run
+    twice in one sample (4x: once per 2x sample) passes a different t each time so its temporaries don't clash."""
+    t = t or p
+    return f"{indent}{ty} {t}_e = {v};\n{indent}{ty} {t}_o = {v};\n" + _chain(p, f"{t}_e", f"{t}_o", indent, ty, t)
 
 
-def down(p, a, b, indent="        ", ty="f32"):
-    """Defines {p}: one base-rate sample from the oversampled pair a (earlier), b."""
-    return (f"{indent}{ty} {p}_s0 = {b};\n{indent}{ty} {p}_s1 = {a};\n" + _chain(p, f"{p}_s0", f"{p}_s1", indent, ty)
-            + f"{indent}{ty} {p} = 0.5 * ({p}_s0 + {p}_s1);\n")
+def down(p, a, b, indent="        ", ty="f32", t=None):
+    """Defines {t} (t defaults to p): one base-rate sample from the oversampled pair a (earlier), b."""
+    t = t or p
+    return (f"{indent}{ty} {t}_s0 = {b};\n{indent}{ty} {t}_s1 = {a};\n" + _chain(p, f"{t}_s0", f"{t}_s1", indent, ty, t)
+            + f"{indent}{ty} {t} = 0.5 * ({t}_s0 + {t}_s1);\n")

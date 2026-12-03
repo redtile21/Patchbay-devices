@@ -23,7 +23,7 @@ project = {
     "sources": {"nitro": [meta.NITRO], "sksl": ["panel.sksl"]},
     "adapter": {"type": "external-builder", "argv": ["python", "{workspace}/build.py", "--out", "{output}"]},
     "output": {"path": f"build/windows-6.1.3/{meta.NAME}.bwdevice", "libraryPath": f"{meta.NAME}.bwdevice"},
-    "preflight": {"profile": "bitwig-6.1.3-hybrid", "expectedNitroInputs": 1 + len(SPEC["decimals"]) + len(SPEC["choices"]),
+    "preflight": {"profile": "bitwig-6.1.3-hybrid", "expectedNitroInputs": 1 + len(SPEC["decimals"]) + len(SPEC["choices"]) + len(SPEC.get("toggles", [])),
                   "expectedNitroOutputs": 1 + SPEC.get("vectors", 1), "maxDrawingVectors": SPEC.get("vectors", 1), "requiredAudioInputSourceClassId": 1371,
                   "requiredDelayCompensationInputSourceClassId": 154, "requiredProxyInputCount": 2,
                   "requireSkiaCompiler": True, **SPEC.get("preflight_extra", {}),

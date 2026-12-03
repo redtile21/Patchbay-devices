@@ -1,0 +1,5 @@
+NAME = "EB Enhance"
+PROJECT_ID = "elodea-blackstar.enhance"
+UUID = "a01a36c4-2e56-4f21-bb62-95c5f9e54be4"
+DESCRIPTION = "Elodea Blackstar one-knob enhancer: three-band compression and saturation, width and a lookahead limiter, with four voicings, Punch and 4x oversampling."
+NITRO = "enhance.nitro"

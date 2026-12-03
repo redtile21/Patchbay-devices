@@ -5,7 +5,7 @@
     "platform": "macos-arm64"
   },
   "output": {
-    "path": "build/macos-6.1.7/EB Soundbetterizer.bwdevice",
-    "libraryPath": "EB Soundbetterizer.bwdevice"
+    "path": "build/macos-6.1.7/EB Enhance.bwdevice",
+    "libraryPath": "EB Enhance.bwdevice"
   }
 }

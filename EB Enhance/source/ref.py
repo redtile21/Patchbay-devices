@@ -1,4 +1,4 @@
-"""Python reference of EB Soundbetterizer's DSP, sample by sample, written to mirror soundbetterizer.nitro (gen.py).
+"""Python reference of EB Enhance's DSP, sample by sample, written to mirror enhance.nitro (gen.py).
 
 Used by test_dsp.py to check the crossover, levels and the Match gain before a Bitwig round trip.
 Signals are stereo numpy arrays of shape (n, 2).
@@ -12,7 +12,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from halfband import COEFS  # noqa: E402
 
-from modes import MODES, CEIL_DB, SAT_BASE, AMOUNT_FULL, DRIVE_MAX, LIM_DB, LIM_LA, LIM_REL, LIM_MAX  # noqa: E402
+from modes import MODES, CEIL_DB, SAT_BASE, AMOUNT_FULL, DRIVE_MAX, LIM_DB, LIM_LA, LIM_REL, LIM_MAX, PUNCH_ATT, PUNCH_LIM  # noqa: E402
 
 K = math.sqrt(2.0)
 
@@ -135,14 +135,15 @@ def lookahead_n(sr):
     return max(1, min(LIM_MAX, int(round(LIM_LA * 0.001 * sr))))
 
 
-def scaled(b, a, dv):
-    """A band (or master) setting at Amount a (0..1) and Drive dv (0..2), as the Nitro computes it."""
+def scaled(b, a, dv, att=1.0):
+    """A band (or master) setting at Amount a (0..1) and Drive dv (0..2), as the Nitro computes it; att scales the
+    attack (Punch)."""
     return dict(pre=dbgain(a * b["pre"]), thr=b["thr"], ratio=1.0 + a * (b["ratio"] - 1.0), knee=b["knee"],
                 makeup=a * b["makeup"], post=dbgain(a * b["post"]), sg=SAT_BASE * dbgain(a * b["sat"] * dv),
-                width=max(0.0, 1.0 + a * (b["width"] - 1.0)), att=b["att"], rel=b["rel"])
+                width=max(0.0, 1.0 + a * (b["width"] - 1.0)), att=b["att"] * att, rel=b["rel"])
 
 
-def process(x, sr, mode=0, amount=30.0, mix=100.0, output=0.0, drive=None, match=False, meters=False):
+def process(x, sr, mode=0, amount=30.0, mix=100.0, output=0.0, drive=None, match=False, meters=False, punch=False, os4=False):
     """drive=None (the device) follows Amount; a number overrides it (the old Drive knob, 0..100). match=True is the
     old Match (kept for offline comparisons only)."""
     n = len(x)
@@ -150,9 +151,10 @@ def process(x, sr, mode=0, amount=30.0, mix=100.0, output=0.0, drive=None, match
     md = MODES[mode]
     a = max(0.0, min(100.0, amount)) / AMOUNT_FULL
     dv = min(DRIVE_MAX, 2.0 * a) if drive is None else max(0.0, min(100.0, drive)) * 2.0 / 80.0
-    cfg = [scaled(b, a, dv) for b in md["bands"]]
-    mc = scaled(md["master"], a, dv)
-    cg = dbgain(a * md["clip"] * dv)
+    pa = PUNCH_ATT if punch else 1.0
+    cfg = [scaled(b, a, dv, pa) for b in md["bands"]]
+    mc = scaled(md["master"], a, dv, pa)
+    cg = dbgain(a * md["clip"] * dv * (PUNCH_LIM if punch else 1.0))
     lmh = md["lmh"]
     xo = Crossover()
     bands = [Band() for _ in range(3)]
@@ -160,6 +162,9 @@ def process(x, sr, mode=0, amount=30.0, mix=100.0, output=0.0, drive=None, match
     ups = [HB() for _ in range(4)]
     down = HB()
     down_dry = HB()
+    # 4x: a second up/down pair per band around the saturation, and a matching pair on the dry (2x) path
+    up4 = [HB() for _ in range(4)]
+    dn4 = [HB() for _ in range(4)]
     c1, c2 = coefs(md["f1"], sr), coefs(md["f2"], sr)
     ceil = dbgain(CEIL_DB)
     m = mix / 100.0
@@ -189,9 +194,21 @@ def process(x, sr, mode=0, amount=30.0, mix=100.0, output=0.0, drive=None, match
             mid_, side = 0.5 * (w[0] + w[1]), 0.5 * (w[0] - w[1]) * c["width"]
             w = np.array([mid_ + side, mid_ - side])
             e, o = ups[j].up(w)
-            se = se + sat2(e, c["sg"]) * c["post"]
-            so = so + sat2(o, c["sg"]) * c["post"]
+            if os4:
+                ee, eo = up4[j].up(e)
+                oe, oo = up4[j].up(o)
+                e = dn4[j].down(sat2(ee, c["sg"]), sat2(eo, c["sg"]))
+                o = dn4[j].down(sat2(oe, c["sg"]), sat2(oo, c["sg"]))
+                se = se + e * c["post"]
+                so = so + o * c["post"]
+            else:
+                se = se + sat2(e, c["sg"]) * c["post"]
+                so = so + sat2(o, c["sg"]) * c["post"]
         de, do = ups[3].up(dry)
+        if os4:
+            a1, a2 = up4[3].up(de)
+            b1, b2 = up4[3].up(do)
+            de, do = dn4[3].down(a1, a2), dn4[3].down(b1, b2)
         # LMH mix with the (equally phase-shifted) dry, master compressor on both 2x samples, clipper
         we = (se * lmh + de * (1.0 - lmh)) * mc["pre"]
         wo = (so * lmh + do * (1.0 - lmh)) * mc["pre"]
