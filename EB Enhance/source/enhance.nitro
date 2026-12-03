@@ -613,12 +613,18 @@ component eb_enhance
         f32 m = bound(mix, 0.0, 100.0) * 0.01;
         i32 md = mode;
         // Punch: slower compressor attacks and less limiter push, so drum hits get through
-        f32 pa = 1.0;
+        f32 lo_pa = 0.0;
+        f32 mi_pa = 0.0;
+        f32 hi_pa = 0.0;
+        f32 ms_pa = 0.0;
         f32 pl = 1.0;
         if (punch)
         {
-            pa = 3.0;
-            pl = 0.4;
+            lo_pa = 30.0;
+            mi_pa = 25.0;
+            hi_pa = 15.0;
+            ms_pa = 30.0;
+            pl = 0.7;
         }
         if (md == 0)
         {
@@ -891,7 +897,7 @@ component eb_enhance
         f32 lo_c = exp(-1.0 / (lo_rel * 0.001 * sr));
         if (lo_tgt < lo_gr)
         {
-            lo_c = exp(-1.0 / (lo_att * pa * 0.001 * sr));
+            lo_c = exp(-1.0 / (fmax(lo_att, lo_pa) * 0.001 * sr));
         }
         lo_gr = lo_c * lo_gr + (1.0 - lo_c) * lo_tgt;
         lo_w = lo_w * dbgain(lo_gr + a * lo_makeup);
@@ -1108,7 +1114,7 @@ component eb_enhance
         f32 mi_c = exp(-1.0 / (mi_rel * 0.001 * sr));
         if (mi_tgt < mi_gr)
         {
-            mi_c = exp(-1.0 / (mi_att * pa * 0.001 * sr));
+            mi_c = exp(-1.0 / (fmax(mi_att, mi_pa) * 0.001 * sr));
         }
         mi_gr = mi_c * mi_gr + (1.0 - mi_c) * mi_tgt;
         mi_w = mi_w * dbgain(mi_gr + a * mi_makeup);
@@ -1325,7 +1331,7 @@ component eb_enhance
         f32 hi_c = exp(-1.0 / (hi_rel * 0.001 * sr));
         if (hi_tgt < hi_gr)
         {
-            hi_c = exp(-1.0 / (hi_att * pa * 0.001 * sr));
+            hi_c = exp(-1.0 / (fmax(hi_att, hi_pa) * 0.001 * sr));
         }
         hi_gr = hi_c * hi_gr + (1.0 - hi_c) * hi_tgt;
         hi_w = hi_w * dbgain(hi_gr + a * hi_makeup);
@@ -1724,7 +1730,7 @@ component eb_enhance
         f32 ms_c = exp(-1.0 / (ms_rel * 0.001 * sr));
         if (ms_tgt < ms_gr)
         {
-            ms_c = exp(-1.0 / (ms_att * pa * 0.001 * sr));
+            ms_c = exp(-1.0 / (fmax(ms_att, ms_pa) * 0.001 * sr));
         }
         ms_gr = ms_c * ms_gr + (1.0 - ms_c) * ms_tgt;
         f32 ms_g = dbgain(ms_gr + a * ms_makeup);

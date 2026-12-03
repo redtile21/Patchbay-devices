@@ -13,7 +13,7 @@ Status: in development, not released yet (not in `../Bitwig-6.1.7/`).
 | Mix | Dry/wet. The dry path is delayed (including the limiter's 1 ms lookahead) to stay in phase with the processed sound. |
 | Output | Output gain, -24 to +12 dB. |
 | Mode | **Smooth** every band compressed, lows lifted and narrowed, mids widened; **Tone** a gain lift per band (mids most) into a soft master compressor; **Heavy** every band driven hard, lower high crossover; **Mids** only the mids, driven, into a limiter. Voiced after the A-D presets of FL Studio's Soundgoodizer. |
-| Punch | Keeps drum hits: the compressors attack 3x slower and the limiter is pushed 60% less. On a drum loop at Amount 100% that keeps 1.5-4.5 dB more crest (peak over loudness); the price is as much loudness. |
+| Punch | For drums (off is for bass and instruments). The compressors attack no faster than 30 ms on the lows, 25 ms on the mids, 15 ms on the highs and 30 ms on the master, so the start of each hit gets through, and the limiter is pushed 30% less. On a drum loop at Amount 100% that keeps 0.5-2 dB more crest (peak over loudness), for about as much loudness. |
 | 4x | 4x oversampling on the saturation instead of 2x. Matters when Amount is pushed in Tone (high notes alias at 2x: -36 dB at 7 kHz, -66 dB at 4x); the other modes are already clean at 2x. Costs more CPU and a few samples more delay. |
 
 The display shows input and output meters, gain reduction per band (L, M, H), how hard the master compressor and limiter work (MSTR) and the mode's name.

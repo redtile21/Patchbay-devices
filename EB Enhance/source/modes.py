@@ -24,8 +24,9 @@ LIM_REL = 100.0 # release, ms
 LIM_MAX = 250   # most lookahead samples (buffer size; 1 ms at 192 kHz fits)
 AMOUNT_FULL = 60.0  # Amount (%) where a mode reaches the values below; higher pushes past them
 DRIVE_MAX = 2.5     # the drive (saturation and limiter) is 2x the Amount fraction: 1 at 30%, 2 at 60%, capped here (from 75%)
-PUNCH_ATT = 3.0  # Punch: band and master compressor attacks this many times slower, so drum hits get through
-PUNCH_LIM = 0.4  # Punch: this fraction of the limiter push, so the limiter flattens fewer hits
+PUNCH_ATT = (30.0, 25.0, 15.0, 30.0)  # Punch (for drums): compressor attack at least this, ms, for low, mid, high, master,
+                                      # so the first part of a hit gets through; a mode's slower attack is kept
+PUNCH_LIM = 0.7  # Punch: this fraction of the limiter push, so the limiter flattens fewer hits
 SAT_BASE = 0.3  # saturator input gain at Amount 0 (th(x * g) / g is nearly linear there)
 
 NEUTRAL = dict(pre=0.0, thr=0.0, ratio=1.0, knee=0.0, makeup=0.0, post=0.0, sat=0.0, width=1.0, att=3.0, rel=120.0)

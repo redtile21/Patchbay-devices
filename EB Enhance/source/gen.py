@@ -82,7 +82,7 @@ def gain_computer(p, lvl):
 {I}f32 {p}_c = exp(-1.0 / ({p}_rel * 0.001 * sr));
 {I}if ({p}_tgt < {p}_gr)
 {I}{{
-{I}    {p}_c = exp(-1.0 / ({p}_att * pa * 0.001 * sr));
+{I}    {p}_c = exp(-1.0 / (fmax({p}_att, {p}_pa) * 0.001 * sr));
 {I}}}
 {I}{p}_gr = {p}_c * {p}_gr + (1.0 - {p}_c) * {p}_tgt;
 """
@@ -149,11 +149,17 @@ def main():
 {I}f32 m = bound(mix, 0.0, 100.0) * 0.01;
 {I}i32 md = mode;
 {I}// Punch: slower compressor attacks and less limiter push, so drum hits get through
-{I}f32 pa = 1.0;
+{I}f32 lo_pa = 0.0;
+{I}f32 mi_pa = 0.0;
+{I}f32 hi_pa = 0.0;
+{I}f32 ms_pa = 0.0;
 {I}f32 pl = 1.0;
 {I}if (punch)
 {I}{{
-{I}    pa = {f(PUNCH_ATT)};
+{I}    lo_pa = {f(PUNCH_ATT[0])};
+{I}    mi_pa = {f(PUNCH_ATT[1])};
+{I}    hi_pa = {f(PUNCH_ATT[2])};
+{I}    ms_pa = {f(PUNCH_ATT[3])};
 {I}    pl = {f(PUNCH_LIM)};
 {I}}}
 """, mode_table()]

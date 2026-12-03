@@ -135,12 +135,12 @@ def lookahead_n(sr):
     return max(1, min(LIM_MAX, int(round(LIM_LA * 0.001 * sr))))
 
 
-def scaled(b, a, dv, att=1.0):
-    """A band (or master) setting at Amount a (0..1) and Drive dv (0..2), as the Nitro computes it; att scales the
-    attack (Punch)."""
+def scaled(b, a, dv, att=0.0):
+    """A band (or master) setting at Amount a (0..1) and Drive dv (0..2), as the Nitro computes it; att is the
+    shortest attack (Punch)."""
     return dict(pre=dbgain(a * b["pre"]), thr=b["thr"], ratio=1.0 + a * (b["ratio"] - 1.0), knee=b["knee"],
                 makeup=a * b["makeup"], post=dbgain(a * b["post"]), sg=SAT_BASE * dbgain(a * b["sat"] * dv),
-                width=max(0.0, 1.0 + a * (b["width"] - 1.0)), att=b["att"] * att, rel=b["rel"])
+                width=max(0.0, 1.0 + a * (b["width"] - 1.0)), att=max(b["att"], att), rel=b["rel"])
 
 
 def process(x, sr, mode=0, amount=30.0, mix=100.0, output=0.0, drive=None, match=False, meters=False, punch=False, os4=False):
@@ -151,9 +151,9 @@ def process(x, sr, mode=0, amount=30.0, mix=100.0, output=0.0, drive=None, match
     md = MODES[mode]
     a = max(0.0, min(100.0, amount)) / AMOUNT_FULL
     dv = min(DRIVE_MAX, 2.0 * a) if drive is None else max(0.0, min(100.0, drive)) * 2.0 / 80.0
-    pa = PUNCH_ATT if punch else 1.0
-    cfg = [scaled(b, a, dv, pa) for b in md["bands"]]
-    mc = scaled(md["master"], a, dv, pa)
+    pa = PUNCH_ATT if punch else (0.0, 0.0, 0.0, 0.0)
+    cfg = [scaled(b, a, dv, pa[j]) for j, b in enumerate(md["bands"])]
+    mc = scaled(md["master"], a, dv, pa[3])
     cg = dbgain(a * md["clip"] * dv * (PUNCH_LIM if punch else 1.0))
     lmh = md["lmh"]
     xo = Crossover()
