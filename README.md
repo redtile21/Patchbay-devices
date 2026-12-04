@@ -26,6 +26,7 @@ work on their own. Version 0.9.2; the user guide is [EB BlackStrip/README.md](EB
 | [EB Transient](Bitwig-6.1.7/EB%20Transient.bwdevice) | Audio FX | Attack and sustain shaping, Fast, Medium or Slow. | [Preview](previews/eb-transient.png) |
 | [EB Clipper](Bitwig-6.1.7/EB%20Clipper.bwdevice) | Audio FX | Ceiling, softness, tilt, Delta (hear what is removed), auto gain, 2x oversampling. | [Preview](previews/eb-clipper.png) |
 | [EB Visualizer](Bitwig-6.1.7/EB%20Visualizer.bwdevice) | Audio FX | Spectrum, scrolling waveform, level history and a stereo field of eight bands with a correlation bar. | [Preview](previews/eb-visualizer.png) |
+| [EB Enhance](Bitwig-6.1.7/EB%20Enhance.bwdevice) | Audio FX | One-knob enhancer: turn up Amount and the sound gets denser, warmer and louder. Multiband compression and saturation, width, master compressor and lookahead limiter; Smooth, Tone, Heavy and Mids modes, Punch for drums, 2x or 4x oversampling. Works on its own; guide in [EB Enhance/README.md](EB%20Enhance/README.md). | [Preview](previews/eb-enhance.png) |
 
 ## Installing
 
@@ -33,15 +34,17 @@ work on their own. Version 0.9.2; the user guide is [EB BlackStrip/README.md](EB
 **Devices**. The Launcher adds their folder to Patchbay's Device Folders. For EB BlackStrip, also add
 `redtile21/patchbay-mods` under **Sources → Mods** and install **Devices: EB Strip Console**.
 
-**By hand:** download [EB-BlackStrip-0.9.2.zip](releases/EB-BlackStrip-0.9.2.zip), unpack it somewhere permanent and
-add its `Devices` folder in Patchbay under **Tools → Device Folders**, with the framework **Nitro Devices** ticked.
+**By hand:** download [EB-BlackStrip-0.9.2.zip](releases/EB-BlackStrip-0.9.2.zip) (or
+[EB-Enhance-0.9.0.zip](releases/EB-Enhance-0.9.0.zip)), unpack it somewhere permanent and add its `Devices` folder in Patchbay under **Tools → Device Folders**, with the framework **Nitro Devices** ticked.
 Install the mod `eb-strip-console-0.9.2.zip` from
 [patchbay-mods/channel-strip/releases](https://github.com/redtile21/patchbay-mods/tree/main/channel-strip/releases)
 with **Mods → Add Mod…**.
 
 **Presets** (Default, Vocal, Drum Bus, Bass, Acoustic, Mix Bus, Master) aren't handled by the Launcher: copy
 [EB BlackStrip/Presets/EB BlackStrip](EB%20BlackStrip/Presets/EB%20BlackStrip) (also in the ZIP) into your Bitwig
-library's presets folder (`~/Documents/Bitwig Studio/Library/Presets/` by default).
+library's presets folder (`~/Documents/Bitwig Studio/Library/Presets/` by default). The same goes for EB Enhance's
+presets (Init, Drum Bus, Vocal Lift, Bass Fatten, Pad Widen, Mix Glue, Loud & Proud): copy
+[EB Enhance/presets](EB%20Enhance/presets)' `.bwpreset` files (also in its ZIP) into a `Presets/EB Enhance` folder there.
 
 ## License
 

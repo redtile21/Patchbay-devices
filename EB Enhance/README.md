@@ -3,7 +3,9 @@
 A one-knob enhancer for Bitwig Studio: turn up **Amount** and the sound gets denser, warmer and louder in one
 move. Native (Nitro) Audio FX device, loaded with Patchbay's **Nitro Devices** framework.
 
-Status: in development, not released yet (not in `../Bitwig-6.1.7/`).
+Version 0.9.0, built for Bitwig Studio 6.1.7 and tested on macOS. Install it with Patchbay Launcher from
+`redtile21/Patchbay-devices`, or by hand from [EB-Enhance-0.9.0.zip](../releases/EB-Enhance-0.9.0.zip) (see the
+[repository README](../README.md#installing)).
 
 ## Controls
 
