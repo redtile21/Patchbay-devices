@@ -1,0 +1,217 @@
+// audioLow:    low, mid, high band gain reduction, output level: each lane (now * 256 + hold) / 65536, 0..240 steps
+//              (gain reduction 0..12 dB, levels -60..+6 dB)
+// audioMedium: (mode + amount * 0.99) / 4, input level (packed as above), unused, master compressor + limiter reduction (0..1 = 0..12 dB)
+uniform float4 audioLow;
+uniform float4 audioMedium;
+
+float sdseg(float2 p, float2 a, float2 b) {
+    float2 pa = p - a;
+    float2 ba = b - a;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.);
+    return length(pa - ba * h);
+}
+// Monoline sans-serif digit in a 1 x 2 box; d < 0 draws nothing.
+float digit(float2 q, float d) {
+    if (d < 0.) return 0.;
+    float m = 10.;
+    if (d < 0.5) {
+        m = min(m, sdseg(q, float2(0.25, 0.05), float2(0.75, 0.05)));
+        m = min(m, sdseg(q, float2(0.75, 0.05), float2(0.92, 0.35)));
+        m = min(m, sdseg(q, float2(0.92, 0.35), float2(0.92, 1.65)));
+        m = min(m, sdseg(q, float2(0.92, 1.65), float2(0.75, 1.95)));
+        m = min(m, sdseg(q, float2(0.75, 1.95), float2(0.25, 1.95)));
+        m = min(m, sdseg(q, float2(0.25, 1.95), float2(0.08, 1.65)));
+        m = min(m, sdseg(q, float2(0.08, 1.65), float2(0.08, 0.35)));
+        m = min(m, sdseg(q, float2(0.08, 0.35), float2(0.25, 0.05)));
+    }
+    else if (d < 1.5) {
+        m = min(m, sdseg(q, float2(0.18, 0.45), float2(0.55, 0.05)));
+        m = min(m, sdseg(q, float2(0.55, 0.05), float2(0.55, 1.95)));
+    }
+    else if (d < 2.5) {
+        m = min(m, sdseg(q, float2(0.1, 0.4), float2(0.25, 0.1)));
+        m = min(m, sdseg(q, float2(0.25, 0.1), float2(0.5, 0.05)));
+        m = min(m, sdseg(q, float2(0.5, 0.05), float2(0.75, 0.1)));
+        m = min(m, sdseg(q, float2(0.75, 0.1), float2(0.9, 0.4)));
+        m = min(m, sdseg(q, float2(0.9, 0.4), float2(0.85, 0.75)));
+        m = min(m, sdseg(q, float2(0.85, 0.75), float2(0.1, 1.95)));
+        m = min(m, sdseg(q, float2(0.1, 1.95), float2(0.92, 1.95)));
+    }
+    else if (d < 3.5) {
+        m = min(m, sdseg(q, float2(0.12, 0.12), float2(0.5, 0.05)));
+        m = min(m, sdseg(q, float2(0.5, 0.05), float2(0.85, 0.25)));
+        m = min(m, sdseg(q, float2(0.85, 0.25), float2(0.85, 0.65)));
+        m = min(m, sdseg(q, float2(0.85, 0.65), float2(0.45, 0.95)));
+        m = min(m, sdseg(q, float2(0.45, 0.95), float2(0.88, 1.25)));
+        m = min(m, sdseg(q, float2(0.88, 1.25), float2(0.9, 1.7)));
+        m = min(m, sdseg(q, float2(0.9, 1.7), float2(0.5, 1.95)));
+        m = min(m, sdseg(q, float2(0.5, 1.95), float2(0.1, 1.85)));
+    }
+    else if (d < 4.5) {
+        m = min(m, sdseg(q, float2(0.75, 1.95), float2(0.75, 0.05)));
+        m = min(m, sdseg(q, float2(0.75, 0.05), float2(0.05, 1.35)));
+        m = min(m, sdseg(q, float2(0.05, 1.35), float2(0.95, 1.35)));
+    }
+    else if (d < 5.5) {
+        m = min(m, sdseg(q, float2(0.9, 0.05), float2(0.2, 0.05)));
+        m = min(m, sdseg(q, float2(0.2, 0.05), float2(0.12, 0.95)));
+        m = min(m, sdseg(q, float2(0.12, 0.95), float2(0.5, 0.85)));
+        m = min(m, sdseg(q, float2(0.5, 0.85), float2(0.85, 0.95)));
+        m = min(m, sdseg(q, float2(0.85, 0.95), float2(0.92, 1.5)));
+        m = min(m, sdseg(q, float2(0.92, 1.5), float2(0.75, 1.9)));
+        m = min(m, sdseg(q, float2(0.75, 1.9), float2(0.45, 1.97)));
+        m = min(m, sdseg(q, float2(0.45, 1.97), float2(0.1, 1.8)));
+    }
+    else if (d < 6.5) {
+        m = min(m, sdseg(q, float2(0.85, 0.15), float2(0.5, 0.05)));
+        m = min(m, sdseg(q, float2(0.5, 0.05), float2(0.18, 0.35)));
+        m = min(m, sdseg(q, float2(0.18, 0.35), float2(0.1, 1.0)));
+        m = min(m, sdseg(q, float2(0.1, 1.0), float2(0.1, 1.6)));
+        m = min(m, sdseg(q, float2(0.1, 1.6), float2(0.4, 1.95)));
+        m = min(m, sdseg(q, float2(0.4, 1.95), float2(0.75, 1.9)));
+        m = min(m, sdseg(q, float2(0.75, 1.9), float2(0.92, 1.55)));
+        m = min(m, sdseg(q, float2(0.92, 1.55), float2(0.8, 1.15)));
+        m = min(m, sdseg(q, float2(0.8, 1.15), float2(0.45, 1.05)));
+        m = min(m, sdseg(q, float2(0.45, 1.05), float2(0.12, 1.3)));
+    }
+    else if (d < 7.5) {
+        m = min(m, sdseg(q, float2(0.08, 0.05), float2(0.92, 0.05)));
+        m = min(m, sdseg(q, float2(0.92, 0.05), float2(0.4, 1.95)));
+    }
+    else if (d < 8.5) {
+        m = min(m, sdseg(q, float2(0.5, 0.95), float2(0.15, 0.7)));
+        m = min(m, sdseg(q, float2(0.15, 0.7), float2(0.15, 0.3)));
+        m = min(m, sdseg(q, float2(0.15, 0.3), float2(0.5, 0.05)));
+        m = min(m, sdseg(q, float2(0.5, 0.05), float2(0.85, 0.3)));
+        m = min(m, sdseg(q, float2(0.85, 0.3), float2(0.85, 0.7)));
+        m = min(m, sdseg(q, float2(0.85, 0.7), float2(0.5, 0.95)));
+        m = min(m, sdseg(q, float2(0.5, 0.95), float2(0.1, 1.25)));
+        m = min(m, sdseg(q, float2(0.1, 1.25), float2(0.1, 1.7)));
+        m = min(m, sdseg(q, float2(0.1, 1.7), float2(0.5, 1.95)));
+        m = min(m, sdseg(q, float2(0.5, 1.95), float2(0.9, 1.7)));
+        m = min(m, sdseg(q, float2(0.9, 1.7), float2(0.9, 1.25)));
+        m = min(m, sdseg(q, float2(0.9, 1.25), float2(0.5, 0.95)));
+    }
+    else {
+        m = min(m, sdseg(q, float2(0.15, 1.85), float2(0.5, 1.95)));
+        m = min(m, sdseg(q, float2(0.5, 1.95), float2(0.82, 1.65)));
+        m = min(m, sdseg(q, float2(0.82, 1.65), float2(0.9, 1.0)));
+        m = min(m, sdseg(q, float2(0.9, 1.0), float2(0.9, 0.4)));
+        m = min(m, sdseg(q, float2(0.9, 0.4), float2(0.6, 0.05)));
+        m = min(m, sdseg(q, float2(0.6, 0.05), float2(0.25, 0.1)));
+        m = min(m, sdseg(q, float2(0.25, 0.1), float2(0.08, 0.45)));
+        m = min(m, sdseg(q, float2(0.08, 0.45), float2(0.2, 0.85)));
+        m = min(m, sdseg(q, float2(0.2, 0.85), float2(0.55, 0.95)));
+        m = min(m, sdseg(q, float2(0.55, 0.95), float2(0.88, 0.7)));
+    }
+    return 1. - smoothstep(.09, .16, m);
+}
+// Signed number with one decimal (|val| < 100), top-left at o, digit height h.
+float number(float2 p, float2 o, float h, float val) {
+    float w = h * .5;
+    float adv = w * 1.45;
+    float2 s = p - o;
+    float a = abs(val);
+    float t10 = floor(a * 10. + .5);
+    float hund = floor(t10 / 100.);
+    float ones = mod(floor(t10 / 10.), 10.);
+    float tenth = mod(t10, 10.);
+    float lit = 0.;
+    if (val < -.049) lit = 1. - smoothstep(.09, .16, sdseg(s / w, float2(.1, 1.), float2(.8, 1.)));
+    lit = max(lit, digit((s - float2(adv, 0.)) / w, hund > .5 ? hund : -1.));
+    lit = max(lit, digit((s - float2(2. * adv, 0.)) / w, ones));
+    float dd = length(s - float2(2. * adv + w * 1.25, h * .93));
+    lit = max(lit, 1. - smoothstep(h * .07, h * .11, dd));
+    lit = max(lit, digit((s - float2(2. * adv + w * 1.5, 0.)) / w, tenth));
+    return lit;
+}
+
+// @frame
+
+const float MT = 22.;
+const float MB = 186.;
+const float MH = 164.;
+// Meter fill shared with the EB BlackStrip meters: blue, light blue, amber near the top, red at the very top.
+float3 ramp(float t) {
+    float3 c = mix(float3(.22, .52, .82), float3(.42, .74, .95), smoothstep(0., .75, t));
+    c = mix(c, float3(.98, .60, .16), smoothstep(.78, .88, t));
+    return t > .93 ? float3(.95, .32, .20) : c;
+}
+float3 numcol(float v, float lim) {
+    return v > lim ? float3(.98, .52, .14) : float3(.42, .74, .95);
+}
+float3 meterpx(float2 p, float3 color, float x0, float x1, float lvl, float pk, float ln) {
+    if (p.x >= x0 && p.x < x1 && p.y >= MT && p.y <= MB) {
+        float lv = (MB - p.y) / MH;
+        color = float3(.040, .042, .048);
+        if (lv < lvl) color = ramp(lv);
+        if (abs(mod(lv * 6., 1.)) < .03 && lv > .01 && lv < .99 && lv >= lvl) color = float3(.10, .12, .14);
+        if (abs(lv - pk) < .006 && pk > .01) color = float3(1., .62, .16);
+    }
+    if (ln >= 0. && p.x >= x0 - 3. && p.x < x1 + 3. && abs(p.y - (MB - ln * MH)) < 1.2) color = float3(.30, .68, .92);
+    return color;
+}
+
+float2 unpack(float v) {
+    float q = v * 65536.;
+    float n = floor(q / 256. + .001);
+    return float2(n, floor(q - n * 256. + .5)) / 240.;
+}
+// Gain reduction bar, growing down from the top, with its hold line.
+float3 grbar(float2 p, float3 color, float x0, float x1, float2 g, float3 fill) {
+    if (p.x >= x0 && p.x < x1 && p.y >= MT && p.y <= MB) {
+        float lv = (p.y - MT) / MH;
+        color = float3(.040, .042, .048);
+        if (abs(mod(lv * 4., 1.)) < .02 && lv > .01 && lv < .99) color = float3(.10, .12, .14);
+        if (lv < g.x) color = fill;
+        if (abs(lv - g.y) < .008 && g.y > .01) color = float3(1., .80, .50);
+    }
+    return color;
+}
+
+half4 main(float2 fragCoord) {
+    // 60 x 51 grid units -> 240 x 204 design units.
+    float2 p = fragCoord / iResolution.xy * float2(240., 204.);
+    float3 color = float3(.060, .064, .072);
+    float3 blue = float3(.30, .68, .92);
+    float3 amber = float3(.98, .52, .14);
+    float3 txt = float3(.80, .82, .84);
+
+    float2 glo = unpack(audioLow.x);
+    float2 gmi = unpack(audioLow.y);
+    float2 ghi = unpack(audioLow.z);
+    float2 ou = unpack(audioLow.w);
+    float2 inl = unpack(audioMedium.y);
+    float mq = audioMedium.x * 4.;
+    float md = floor(mq + .001);
+    float cl = audioMedium.w;
+
+    color = meterpx(p, color, 6., 26., inl.x, inl.y, -1.);
+    color = meterpx(p, color, 214., 234., ou.x, ou.y, -1.);
+    color = grbar(p, color, 44., 68., glo, float3(.96, .44, .12));
+    color = grbar(p, color, 82., 106., gmi, float3(.98, .56, .16));
+    color = grbar(p, color, 120., 144., ghi, float3(1., .70, .26));
+    // Master: the master compressor's and the limiter's reduction together (0..12 dB), red.
+    color = grbar(p, color, 162., 186., float2(cl, 0.), float3(.95, .32, .20));
+    // Header: input peak, the mode's name, output peak.
+    float ipk = inl.y * 66. - 60.;
+    float opk = ou.y * 66. - 60.;
+    if (number(p, float2(4., 6.), 10., ipk) > .5) color = numcol(ipk, -.1);
+    if (number(p, float2(204., 6.), 10., opk) > .5) color = numcol(opk, -.1);
+    float w = 0.;
+    if (abs(p.y - 11.) < 9. && abs(p.x - 120.) < 40.) {
+        if (md < .5) w = word(p, 120., 16., 10., 19., 13., 15., 15., 20., 8.);
+        else if (md < 1.5) w = word(p, 120., 16., 10., 20., 15., 14., 5., 0., 0.);
+        else if (md < 2.5) w = word(p, 120., 16., 10., 8., 5., 1., 22., 25., 0.);
+        else w = word(p, 120., 16., 10., 13., 9., 4., 19., 0., 0.);
+    }
+    if (w > .5) color = blue;
+    // Captions (shared frame) under the meters and bars.
+    color = caption(p, color, 16., 9., 14., 0., 0., 0.);
+    color = caption(p, color, 56., 12., 0., 0., 0., 0.);
+    color = caption(p, color, 94., 13., 0., 0., 0., 0.);
+    color = caption(p, color, 132., 8., 0., 0., 0., 0.);
+    color = caption(p, color, 174., 13., 19., 20., 18., 0.);
+    color = caption(p, color, 224., 15., 21., 20., 0., 0.);
+    return half4(half3(color), 1.);
+}
