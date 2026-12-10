@@ -8,25 +8,30 @@ Native (Nitro) devices for Bitwig Studio, loaded with [Patchbay](https://github.
 
 ## Devices
 
-Built for Bitwig Studio 6.1.7 (folder `Bitwig-6.1.7`) and tested on macOS. They should load on Windows 6.1.7 too (same
-device format and Nitro compiler), but that isn't tested yet. EB BlackStrip needs the mod
+Built for Bitwig Studio 6.1.10 (folder `Bitwig-6.1.10`, EB BlackStrip 0.9.3) and tested on macOS; they pass Polarity's
+offline device checks, including the rules for Windows, but aren't tested on Windows yet. Bitwig 6.1.7 to 6.1.9 get
+the 0.9.2 devices in `Bitwig-6.1.7`: the Launcher picks the folder for your Bitwig. EB BlackStrip needs the mod
 **Devices: EB Strip Console** for its slot dropdowns, macro knobs, A/B and expanded view; the units and EB Visualizer
-work on their own. Version 0.9.2; the user guide is [EB BlackStrip/README.md](EB%20BlackStrip/README.md).
+work on their own. The user guide is [EB BlackStrip/README.md](EB%20BlackStrip/README.md).
+
+**New in 0.9.3:** a NaN or infinite input sample becomes silence instead of silencing a unit; EB EQ and EB De-esser no
+longer use a Nitro layout that crashes on Windows; the EQ curve sits at 0 dB in the middle of its display; the
+Visualizer's spectrum no longer clips.
 
 | Device | Type | What it does | Preview |
 | --- | --- | --- | --- |
-| [EB BlackStrip](Bitwig-6.1.7/EB%20BlackStrip.bwdevice) | Audio FX | Channel strip: six slots that each hold an EB unit, a character stage, A/B, strip-wide 2x oversampling, loudness metering and automatic gain match. Needs the mod EB Strip Console. | [Preview](previews/eb-blackstrip.png) |
-| [EB Gain](Bitwig-6.1.7/EB%20Gain.bwdevice) | Audio FX | Gain, pan, width, polarity per channel, mono check. | [Preview](previews/eb-gain.png) |
-| [EB EQ](Bitwig-6.1.7/EB%20EQ.bwdevice) | Audio FX | High-pass and low-pass, four bands (shelf or bell), Clean, Console and Passive modes, Air shelf, spectrum behind the curve. | [Preview](previews/eb-eq.png) |
-| [EB Compressor](Bitwig-6.1.7/EB%20Compressor.bwdevice) | Audio FX | VCA, Opto, FET and Vari-Mu modes, knee, makeup, mix, sidechain high-pass, stereo link, Peak or RMS detector. | [Preview](previews/eb-compressor.png) |
-| [EB Saturation](Bitwig-6.1.7/EB%20Saturation.bwdevice) | Audio FX | Tape, Tube, Soft and Hard Clip, Transformer, Console, Exciter and two diode types, with tone, mix, auto gain and 2x oversampling. | [Preview](previews/eb-saturation.png) |
-| [EB Limiter](Bitwig-6.1.7/EB%20Limiter.bwdevice) | Audio FX | Transparent, Punchy and Loud modes, ceiling, lookahead, stereo link, auto release, true peak. | [Preview](previews/eb-limiter.png) |
-| [EB Gate](Bitwig-6.1.7/EB%20Gate.bwdevice) | Audio FX | Gate or expander with range, hysteresis, hold and sidechain high-pass. | [Preview](previews/eb-gate.png) |
-| [EB De-esser](Bitwig-6.1.7/EB%20De-esser.bwdevice) | Audio FX | Split or wide de-essing, with the spectrum and the response on top. | [Preview](previews/eb-de-esser.png) |
-| [EB Transient](Bitwig-6.1.7/EB%20Transient.bwdevice) | Audio FX | Attack and sustain shaping, Fast, Medium or Slow. | [Preview](previews/eb-transient.png) |
-| [EB Clipper](Bitwig-6.1.7/EB%20Clipper.bwdevice) | Audio FX | Ceiling, softness, tilt, Delta (hear what is removed), auto gain, 2x oversampling. | [Preview](previews/eb-clipper.png) |
-| [EB Visualizer](Bitwig-6.1.7/EB%20Visualizer.bwdevice) | Audio FX | Spectrum, scrolling waveform, level history and a stereo field of eight bands with a correlation bar. | [Preview](previews/eb-visualizer.png) |
-| [EB Enhance](Bitwig-6.1.7/EB%20Enhance.bwdevice) | Audio FX | One-knob enhancer: turn up Amount and the sound gets denser, warmer and louder. Multiband compression and saturation, width, master compressor and lookahead limiter; Smooth, Tone, Heavy and Mids modes, Punch for drums, 2x or 4x oversampling. Works on its own; guide in [EB Enhance/README.md](EB%20Enhance/README.md). | [Preview](previews/eb-enhance.png) |
+| [EB BlackStrip](Bitwig-6.1.10/EB%20BlackStrip.bwdevice) | Audio FX | Channel strip: six slots that each hold an EB unit, a character stage, A/B, strip-wide 2x oversampling, loudness metering and automatic gain match. Needs the mod EB Strip Console. | [Preview](previews/eb-blackstrip.png) |
+| [EB Gain](Bitwig-6.1.10/EB%20Gain.bwdevice) | Audio FX | Gain, pan, width, polarity per channel, mono check. | [Preview](previews/eb-gain.png) |
+| [EB EQ](Bitwig-6.1.10/EB%20EQ.bwdevice) | Audio FX | High-pass and low-pass, four bands (shelf or bell), Clean, Console and Passive modes, Air shelf, spectrum behind the curve. | [Preview](previews/eb-eq.png) |
+| [EB Compressor](Bitwig-6.1.10/EB%20Compressor.bwdevice) | Audio FX | VCA, Opto, FET and Vari-Mu modes, knee, makeup, mix, sidechain high-pass, stereo link, Peak or RMS detector. | [Preview](previews/eb-compressor.png) |
+| [EB Saturation](Bitwig-6.1.10/EB%20Saturation.bwdevice) | Audio FX | Tape, Tube, Soft and Hard Clip, Transformer, Console, Exciter and two diode types, with tone, mix, auto gain and 2x oversampling. | [Preview](previews/eb-saturation.png) |
+| [EB Limiter](Bitwig-6.1.10/EB%20Limiter.bwdevice) | Audio FX | Transparent, Punchy and Loud modes, ceiling, lookahead, stereo link, auto release, true peak. | [Preview](previews/eb-limiter.png) |
+| [EB Gate](Bitwig-6.1.10/EB%20Gate.bwdevice) | Audio FX | Gate or expander with range, hysteresis, hold and sidechain high-pass. | [Preview](previews/eb-gate.png) |
+| [EB De-esser](Bitwig-6.1.10/EB%20De-esser.bwdevice) | Audio FX | Split or wide de-essing, with the spectrum and the response on top. | [Preview](previews/eb-de-esser.png) |
+| [EB Transient](Bitwig-6.1.10/EB%20Transient.bwdevice) | Audio FX | Attack and sustain shaping, Fast, Medium or Slow. | [Preview](previews/eb-transient.png) |
+| [EB Clipper](Bitwig-6.1.10/EB%20Clipper.bwdevice) | Audio FX | Ceiling, softness, tilt, Delta (hear what is removed), auto gain, 2x oversampling. | [Preview](previews/eb-clipper.png) |
+| [EB Visualizer](Bitwig-6.1.10/EB%20Visualizer.bwdevice) | Audio FX | Spectrum, scrolling waveform, level history and a stereo field of eight bands with a correlation bar. | [Preview](previews/eb-visualizer.png) |
+| [EB Enhance](Bitwig-6.1.10/EB%20Enhance.bwdevice) | Audio FX | One-knob enhancer: turn up Amount and the sound gets denser, warmer and louder. Multiband compression and saturation, width, master compressor and lookahead limiter; Smooth, Tone, Heavy and Mids modes, Punch for drums, 2x or 4x oversampling. Works on its own; guide in [EB Enhance/README.md](EB%20Enhance/README.md). | [Preview](previews/eb-enhance.png) |
 
 ## Installing
 
@@ -34,9 +39,10 @@ work on their own. Version 0.9.2; the user guide is [EB BlackStrip/README.md](EB
 **Devices**. The Launcher adds their folder to Patchbay's Device Folders. For EB BlackStrip, also add
 `redtile21/patchbay-mods` under **Sources → Mods** and install **Devices: EB Strip Console**.
 
-**By hand:** download [EB-BlackStrip-0.9.2.zip](releases/EB-BlackStrip-0.9.2.zip) (or
+**By hand:** download [EB-BlackStrip-0.9.3.zip](releases/EB-BlackStrip-0.9.3.zip) for Bitwig 6.1.10 or later
+([EB-BlackStrip-0.9.2.zip](releases/EB-BlackStrip-0.9.2.zip) for 6.1.7 to 6.1.9), or
 [EB-Enhance-0.9.0.zip](releases/EB-Enhance-0.9.0.zip)), unpack it somewhere permanent and add its `Devices` folder in Patchbay under **Tools → Device Folders**, with the framework **Nitro Devices** ticked.
-Install the mod `eb-strip-console-0.9.2.zip` from
+Install the mod `eb-strip-console-0.9.3.zip` from
 [patchbay-mods/channel-strip/releases](https://github.com/redtile21/patchbay-mods/tree/main/channel-strip/releases)
 with **Mods → Add Mod…**.
 
