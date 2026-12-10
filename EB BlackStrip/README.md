@@ -8,9 +8,19 @@ units, a character stage, loudness metering and automatic gain match, all on one
 
 ![EB BlackStrip on a track](images/strip.png)
 
-Version 0.9.2. Built and tested with **Bitwig Studio 6.1.7 on macOS** with Patchbay (BML) loader 0.36. The mod ships
+Version 0.9.3. Built and tested with **Bitwig Studio 6.1.10 on macOS** with Patchbay (BML) loader 0.36. The mod ships
 with Bitwig's Windows 6.1.4 names, which Patchbay translates for any Bitwig it has a map for, so it also loads on
-Windows; Windows is new in 0.9.2 and not yet tested much (see [Limits](#limits)).
+Windows; Windows is new since 0.9.2 and not yet tested much (see [Limits](#limits)).
+
+**New in 0.9.3:**
+- The expanded view docks in the device panel, like The Grid's, instead of floating above Bitwig's window. Bitwig's
+  undock button still gives it its own window, and the view remembers which you chose.
+- Deleting the track or group that holds the strip closes the expanded view (it could crash Bitwig before).
+- A unit dragged or browsed into a slot shows in the expanded view straight away; the view's first size is right
+  on non-Retina and Windows screens.
+- The devices are built for Bitwig 6.1.10: a NaN or infinite input sample becomes silence instead of silencing a
+  unit, the EQ and De-esser no longer use a Nitro layout that crashes on Windows, and the EQ curve sits at 0 dB in
+  the middle of its display. Bitwig 6.1.7 to 6.1.9 keep the 0.9.2 devices.
 
 ## What you get
 
@@ -63,7 +73,8 @@ also set up the strip's remote control pages.
 
 ## Install
 
-You need Bitwig Studio 6.1.7 (macOS or Windows) and Patchbay with loader 0.36 or later.
+You need Bitwig Studio 6.1.10 or later (macOS or Windows) and Patchbay with loader 0.36 or later. For Bitwig 6.1.7 to
+6.1.9 the Launcher installs the 0.9.2 devices, and `EB-BlackStrip-0.9.2.zip` holds them.
 
 ### With Patchbay Launcher
 
@@ -72,7 +83,7 @@ You need Bitwig Studio 6.1.7 (macOS or Windows) and Patchbay with loader 0.36 or
    Notifications, Nitro Devices).
 2. **The devices.** In **Sources → Devices**, add `redtile21/Patchbay-devices`. In **Devices**, install the eleven EB
    devices. The Launcher adds their folder to Patchbay's Device Folders.
-3. **The presets.** The Launcher doesn't handle presets. Download `EB-BlackStrip-0.9.2.zip` (step 2 below) and copy
+3. **The presets.** The Launcher doesn't handle presets. Download `EB-BlackStrip-0.9.3.zip` (step 2 below) and copy
    its `Presets/EB BlackStrip` folder into your Bitwig library's presets folder.
 4. Press **Load**. In Bitwig, find **EB BlackStrip** in the device browser and drop it on a track.
 
@@ -80,13 +91,13 @@ You need Bitwig Studio 6.1.7 (macOS or Windows) and Patchbay with loader 0.36 or
 
 Two downloads, from [patchbay-mods/channel-strip/releases](https://github.com/redtile21/patchbay-mods/tree/main/channel-strip/releases):
 
-- `eb-strip-console-0.9.2.zip`: the mod.
-- `EB-BlackStrip-0.9.2.zip`: the devices and presets.
+- `eb-strip-console-0.9.3.zip`: the mod.
+- `EB-BlackStrip-0.9.3.zip`: the devices (Bitwig 6.1.10) and presets.
 
-1. **The mod.** In the Patchbay window, go to **Mods**, click **Add Mod…** and pick `eb-strip-console-0.9.2.zip`
+1. **The mod.** In the Patchbay window, go to **Mods**, click **Add Mod…** and pick `eb-strip-console-0.9.3.zip`
    (don't unpack it). Tick **Devices: EB Strip Console**. Ticking it also ticks the frameworks it needs (Actions and
    Menus, Notifications, Nitro Devices), which come with Patchbay.
-2. **The devices.** Unpack `EB-BlackStrip-0.9.2.zip` somewhere permanent, for example your Documents folder. In
+2. **The devices.** Unpack `EB-BlackStrip-0.9.3.zip` somewhere permanent, for example your Documents folder. In
    Patchbay, open **Device Folders** under Tools and add its `Devices` folder.
 3. **The presets.** Copy the `Presets/EB BlackStrip` folder into your Bitwig library's presets folder
    (`~/Documents/Bitwig Studio/Library/Presets/` by default; Bitwig's Settings > Locations shows yours).
@@ -108,10 +119,10 @@ contents, and restart Bitwig.
 
 ## Limits
 
-- **Bitwig 6.1.7, tested on macOS.** The mod is written against 6.1.7 on macOS and shipped with Windows 6.1.4 names
-  (`retarget-mod.py`), so Patchbay can load it on Windows too. The devices were compiled for 6.1.7 on macOS; Bitwig
-  keeps the same device format and Nitro compiler on Windows 6.1.7, so they should load there, but that is not yet
-  tested. Other Bitwig versions are untested.
+- **Bitwig 6.1.10, tested on macOS.** The mod is written against 6.1.10 on macOS and shipped with Windows 6.1.4 names
+  (`retarget-mod.py`), so Patchbay can load it on Windows too. The devices are compiled for 6.1.10 on macOS and pass
+  Polarity's offline device checks (bitwig-devices-blueprint), including the rules for Windows; they are not yet
+  tested on Windows. The 0.9.2 devices (for 6.1.7) remain for Bitwig 6.1.7 to 6.1.9.
 - **Strip knobs and automation.** Each unit is the master of its own settings; the strip's knobs follow the units
   (turn either one). Automating a strip knob moves its unit in real time through a modulation mapping the mod sets
   up, while the unit's own value stays as it is; the unit's knob shows this as a modulation ring. Bitwig lists the
