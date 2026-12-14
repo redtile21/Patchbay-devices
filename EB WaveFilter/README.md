@@ -6,14 +6,17 @@ response, and **Position** morphs from frame to frame. Its factory table morphs 
 other table (a factory one, a `.wt`, a WigTable table, or a Serum or Vital WAV) and the filter takes its shape.
 Native (Nitro) Audio FX device, loaded with Patchbay's **Nitro Devices** framework.
 
-Not yet released. Built for Bitwig Studio 6.1.10 and tested on macOS.
+Version 0.9.0, built for Bitwig Studio 6.1.10 and tested on macOS. Install it with Patchbay Launcher from
+`redtile21/Patchbay-devices`, or by hand from [EB-WaveFilter-0.9.0.zip](../releases/EB-WaveFilter-0.9.0.zip) (see the
+[repository README](../README.md#installing)).
 
 ## Installing
 
-1. **The device:** put `EB WaveFilter.bwdevice` and `EB WaveFilter.help.properties` together in a folder listed in
-   Patchbay's **Tools > Device Folders** (Patchbay Launcher's device folder is one), then restart Bitwig.
-2. **The presets:** copy the `EB WaveFilter` presets folder into your Bitwig library's `Presets` folder (**Settings >
-   Locations** in Bitwig shows where the library is), so it ends up as `Presets/EB WaveFilter/`. Each preset carries
+1. **The device:** install it from Patchbay Launcher, or unpack the ZIP somewhere permanent and add its `Devices`
+   folder in Patchbay under **Tools > Device Folders**. Restart Bitwig.
+2. **The presets:** copy the ZIP's `Presets/EB WaveFilter` folder (the same files are in [presets](presets)) into your
+   Bitwig library's `Presets` folder (**Settings > Locations** in Bitwig shows where the library is), so it ends up as
+   `Presets/EB WaveFilter/`. Each preset carries
    its own wavetable inside it: there are no table files to install.
 3. **Make Init the default (recommended).** Bitwig only loads a preset when a device is inserted if it's that device's
    default, and a device file can't carry its own wavetable. Without this step a fresh EB WaveFilter opens on
@@ -21,8 +24,10 @@ Not yet released. Built for Bitwig Studio 6.1.10 and tested on macOS.
    load the **Init** preset from the browser, then right-click the device's header and choose **Save as Default
    Preset**.
 4. **F1 help (optional):** the help texts are in `EB WaveFilter.help.properties`, shown by the **Devices: Framework
-   Device Help** mod (by SenPi, `fchorney/sp-bitwig-mods`). Without that mod the device works the same; F1 shows only
-   the controls' names.
+   Device Help** mod (by SenPi, `fchorney/sp-bitwig-mods`). It must sit in the same folder as the device: the ZIP's
+   `Devices` folder has both. The Launcher downloads only the device, so with the Launcher copy the file from
+   [Bitwig-6.1.10](../Bitwig-6.1.10) next to it yourself. Without the mod or the file the device works the same; F1
+   shows only the controls' names.
 
 ## Controls
 
