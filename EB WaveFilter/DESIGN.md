@@ -837,9 +837,11 @@ the 3D table view, an FX slot.
   and the embedded table, encodes, and appends the ZIP: Init (LP-BP-HP 12dB), Clean to Driven LP (800 Hz, Res 15%),
   Neuro Bass (250 Hz, Res 30%, Position 25%), Morphing Flanger (400 Hz, Res 20%, Position 30%), Formant Filter
   (400 Hz, Res 20%). All decode; each embedded table matches its reference's MD5 and size. Not yet loaded in Bitwig.
-- **The device embeds its default table the same way** (`build.py --embed-tables`, passed by build.sh). Whether
-  Bitwig reads resources from a `.bwdevice` (not only presets) is unproven. Preflight builds without the archive:
-  the codec's round trip drops it, and the document is otherwise identical.
+- **The device can't carry its own table** (rev 10 live test, with the user default moved aside): LP-BP-HP 12dB
+  embedded in the `.bwdevice` the same way was ignored, with no log line, and the table came up as Bitwig's default,
+  Standard Four. Only presets get their files unpacked. Rev 11 drops the embedding; the device's table is factory
+  Saw Softening again (it loads anywhere and sweeps like a lowpass), and Init as the user default (or picked from the
+  presets) gives LP-BP-HP 12dB.
 - **Default Cutoff** 1 kHz (was 200 Hz: a lowpass default sounded closed).
 - **F1 help (rev 10): the device brings its own.** `source/help.py` holds the texts; build.py writes
   `EB WaveFilter.help.properties` next to the device (and stops if a help ID has no text), and `build.sh --install`
@@ -861,7 +863,6 @@ the 3D table view, an FX slot.
   app's own `device-settings/<id>/` (part of Bitwig's install; not ours to touch). Its absence logs "Default factory
   preset missing for device …". So Init opens automatically once it's the user default; a release could ship it at
   that path inside the library layout of the zip.
-- The device's own embedded table (`--embed-tables`) is still unproven: a `.bwdevice` body has no `#5155` / `#5386`.
 - **Framework Device Help on this Mac (2026-12-14).** SenPi's mod has no release (so it isn't in the Launcher's
   catalog), and its source names Bitwig macOS 6.1.4. Built locally in `~/dev/_scratch/thirdparty/framework-device-help-6.1.10`
   (outside every repo): `zgD.cfM` → 6.1.10 `mtq.sxw(String, Object[])` from Patchbay's macos-6.1.4__macos-6.1.10

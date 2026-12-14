@@ -29,11 +29,10 @@ STAGE="$BP/devices/wavefilter"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 (cd "$HERE/source" && find . -maxdepth 1 -type f ! -name '*.pyc' -exec cp {} "$STAGE/" \;)
-cp "$HERE/tables/LP-BP-HP 12dB.wt" "$STAGE/"    # the default table, embedded in the device (tables.py makes it)
 mkdir -p "$HERE/build"
 OUT="$HERE/build/$NAME.bwdevice"
 (cd "$BP" && "$PY" devices/wavefilter/build.py --compiler-inputs "$INPUTS" \
-  --project-file "$STAGE/bitwig-project.json" --out "$OUT" --json "$HERE/build/device.json" --embed-tables) > "$HERE/build/build.log" 2>&1 \
+  --project-file "$STAGE/bitwig-project.json" --out "$OUT" --json "$HERE/build/device.json") > "$HERE/build/build.log" 2>&1 \
   || { tail -30 "$HERE/build/build.log"; echo "BUILD_FAILED: $NAME"; exit 1; }
 echo "built $OUT"
 

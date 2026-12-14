@@ -37,32 +37,13 @@ TOP, PANEL_HEIGHT = u.TOP, u.PANEL_HEIGHT
 LATENCY = 308   # wavefilter.nitro's fixed delay (ref.latency)
 
 
-DEFAULT_TABLE = "LP-BP-HP 12dB"     # tables.py; build.sh stages its .wt beside this file
-
-
 def table_reference():
-    """The default table as a wavetable_reference (class 3843), embedded in the device as Bitwig embeds a user table
-    in a preset: the file reference (1190) names the entry wavetables/<file> of the ZIP after the document (#3386),
-    with no package path (#3284), its MD5 (#1299) and size (#23); see embedded_tables(). The form is the one
-    Bitwig 6.1.10 wrote for Saw Softening (table_reference.json) and for user tables in a Poly Grid preset.
-    The file reference's last field lists its owner; the caller binds it."""
-    import hashlib
-    reference = json.loads((HERE / "table_reference.json").read_text(encoding="utf-8"))
-    entry, data = embedded_tables()[0]
-    f = reference["fields"]
-    f["#4767"]["value"] = DEFAULT_TABLE
-    file = f["#4766"]["value"]["fields"]
-    file["#1298"]["value"] = f"{DEFAULT_TABLE}.wt"
-    file["#3386"]["value"] = entry
-    file["#3284"]["value"] = ""
-    file["#1299"]["value"]["fields"]["#22"]["value"] = list(hashlib.md5(data).digest())
-    file["#23"] = v("Int32", len(data))
-    return reference
-
-
-def embedded_tables():
-    """The files to embed after the document: (ZIP entry, bytes)."""
-    return [(f"wavetables/{DEFAULT_TABLE}.wt", (HERE / f"{DEFAULT_TABLE}.wt").read_bytes())]
+    """The default table, Bitwig's factory Analog/Saw Softening (128 frames: a saw growing darker, the factory table
+    closest to a lowpass sweep), as a wavetable_reference (class 3843): the form Bitwig 6.1.10 wrote into a Poly Grid
+    preset, with the file's name, package path, MD5 and size. The file reference's last field lists its owner; the
+    caller binds it. Our own LP-BP-HP 12dB can't be the device's table: embedded in the device file (as in a preset)
+    Bitwig ignores it and loads its default, Standard Four (rev 10 live test); the Init preset carries it instead."""
+    return json.loads((HERE / "table_reference.json").read_text(encoding="utf-8"))
 
 
 # The panel, as Bitwig's own devices (and animatek's atek303, github.com/animatek/animatek-bitwig) build it: framed
