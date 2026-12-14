@@ -816,3 +816,57 @@ the 3D table view, an FX slot.
   working build had and layout 3 dropped: the full-panel backdrop drawing (redrawn continuously). It is back as a
   transparent shader behind the sections, and the 3D view follows Position again (confirmed live): Bitwig redraws
   the table view only when something under it repaints. Keep a continuously drawn item behind it.
+
+## Rev 9: own tables, presets, F1 help (2026-12-14)
+
+- **Tables** (`source/tables.py` → `tables/*.wt`, float32, 128 × 2048). A frame is a saw through the wanted filter,
+  X_h = H(h / 20) / (j h), minimum phase, so the device (which reads |X_h| h, harmonic 20 at Cutoff) sees exactly H.
+  Read back through `ref.curve_db`: within 0.02 dB. Through the compiled Nitro at Cutoff 1 kHz the default table is
+  lowpass −3.1 dB at 1 kHz then 12 dB/oct, bandpass centred at 1 kHz, highpass mirrored.
+  - *LP-BP-HP 12dB* (the new default): the 2-pole state-variable morph, Q 0.707, numerator 1 → s/Q → s².
+  - *Clean to Driven LP*: 12 dB Butterworth → 24 dB with +9 dB resonance, a little bass loss and a low-mid bump.
+  - *Neuro Notches*: six −36 dB notches, spreading as they sweep 2.5 octaves up from 0.3 × Cutoff.
+  - *Flanger Sweep*: a feedback comb, delay 2.5 → 0.4 ms at Cutoff 400 Hz.
+  - *Formant AEIOU*: four cascaded formants (Peterson & Barney), true at Cutoff 400 Hz.
+- **Table references** are name, path, MD5 (`#1299`) and size (`#23`): checked against factory Saw Softening.wt.
+- **Tables travel inside presets.** A Poly Grid preset Bitwig saved with user tables showed how: the document is
+  followed by a ZIP (the header's resources offset, hex characters 24-40, points at it) holding
+  `wavetables/<file>.wt`; the file reference names that entry in `#3386`, leaves the package path `#3284` empty, and
+  keeps an origin record in `#3387` (machine, user, original path: left out of ours). Nothing to install.
+- **Presets:** `presets/make_presets.py` takes `templates/Init.bwpreset` (saved in Bitwig from rev 9), sets values
+  and the embedded table, encodes, and appends the ZIP: Init (LP-BP-HP 12dB), Clean to Driven LP (800 Hz, Res 15%),
+  Neuro Bass (250 Hz, Res 30%, Position 25%), Morphing Flanger (400 Hz, Res 20%, Position 30%), Formant Filter
+  (400 Hz, Res 20%). All decode; each embedded table matches its reference's MD5 and size. Not yet loaded in Bitwig.
+- **The device embeds its default table the same way** (`build.py --embed-tables`, passed by build.sh). Whether
+  Bitwig reads resources from a `.bwdevice` (not only presets) is unproven. Preflight builds without the archive:
+  the codec's round trip drops it, and the document is otherwise identical.
+- **Default Cutoff** 1 kHz (was 200 Hz: a lowpass default sounded closed).
+- **F1 help (rev 10): the device brings its own.** `source/help.py` holds the texts; build.py writes
+  `EB WaveFilter.help.properties` next to the device (and stops if a help ID has no text), and `build.sh --install`
+  copies it beside the installed device. SenPi's *Devices: Framework Device Help* mod (fchorney/sp-bitwig-mods,
+  needs Framework: Nitro Devices) reads `*.help.properties` from the framework's device folders, so the help no longer
+  depends on eb-strip-console. Bitwig shows a callout only inside a group with a help ID below the root, which
+  eb-strip-console used to supply by offering the root: the three sections now carry `eb.wavefilter.display`,
+  `.filter` and `.out` (no callout of their own), and the table view is back inside the display section (rev 8 moved it
+  out while chasing the 3D view standing still; the backdrop drawing was the fix). The table view and FX box carry
+  `.table` and `.fx`; the spectrum's ID is empty so the display has one callout; callout sides go by section
+  (`callout_sides`).
+- **Live test 1 (rev 9 presets):** the presets loaded but the table wasn't found: Bitwig looks for
+  `wavetables/<file>.wt` in the project's temp folder, and nothing had been unpacked there. In bitwig.jar, `TOd`
+  unpacks a document's ZIP only when field `byo` or `Nr` is set; those are the preset body's `#5155` / `#5386`, True in
+  Bitwig's own preset with user tables and False in ours (copied from a template without). `Xh` then unpacks each
+  entry whose name matches a file reference's `#3386`, checking size and MD5. make_presets.py now sets both.
+- **Default preset on insert** (bitwig.jar `OMF`): Bitwig first loads the user default,
+  `<user library>/.settings/devices/<device UUID>/Default.bwpreset`, then a factory `Default.bwpreset` under the
+  app's own `device-settings/<id>/` (part of Bitwig's install; not ours to touch). Its absence logs "Default factory
+  preset missing for device …". So Init opens automatically once it's the user default; a release could ship it at
+  that path inside the library layout of the zip.
+- The device's own embedded table (`--embed-tables`) is still unproven: a `.bwdevice` body has no `#5155` / `#5386`.
+- **Framework Device Help on this Mac (2026-12-14).** SenPi's mod has no release (so it isn't in the Launcher's
+  catalog), and its source names Bitwig macOS 6.1.4. Built locally in `~/dev/_scratch/thirdparty/framework-device-help-6.1.10`
+  (outside every repo): `zgD.cfM` → 6.1.10 `mtq.sxw(String, Object[])` from Patchbay's macos-6.1.4__macos-6.1.10
+  remap. As written its return wrapper read the key argument, which fails Patchbay's deep verification on 6.1.10
+  (`DEEP_VERIFY_FAIL mtq … Bad local variable type`: the method's last branch target has a frame without that local;
+  Bitwig wouldn't start). Split into an ENTRY hook that keeps the key in a ThreadLocal and a return wrapper that reads
+  it: `PREPARE_OK` with all 15 of the Launcher's enabled mods (checked on a copy of the install). Installed by hand into
+  the Launcher's install. Worth offering the fix upstream.

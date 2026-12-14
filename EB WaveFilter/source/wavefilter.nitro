@@ -23,7 +23,7 @@ component eb_wavefilter
 {
     audio_inport in;
     audio_inport f32 position = 0.0;
-    audio_inport f32 freq = 5.298317;   // ln(Hz) of harmonic 20, ln 20..ln 20000 (the parameter's LOG domain)
+    audio_inport f32 freq = 6.907755;   // ln(Hz) of harmonic 20, ln 20..ln 20000 (the parameter's LOG domain)
     audio_inport f32 depth = 1.0;
     audio_inport f32 res = 0.0;
     value_inport bool invert;

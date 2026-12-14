@@ -37,11 +37,32 @@ TOP, PANEL_HEIGHT = u.TOP, u.PANEL_HEIGHT
 LATENCY = 308   # wavefilter.nitro's fixed delay (ref.latency)
 
 
+DEFAULT_TABLE = "LP-BP-HP 12dB"     # tables.py; build.sh stages its .wt beside this file
+
+
 def table_reference():
-    """The default table, Bitwig's factory Analog/Saw Softening (128 frames), as a wavetable_reference (class 3843):
-    the form Bitwig 6.1.10 wrote into a Poly Grid preset, with the file's name, package path, MD5 and size.
+    """The default table as a wavetable_reference (class 3843), embedded in the device as Bitwig embeds a user table
+    in a preset: the file reference (1190) names the entry wavetables/<file> of the ZIP after the document (#3386),
+    with no package path (#3284), its MD5 (#1299) and size (#23); see embedded_tables(). The form is the one
+    Bitwig 6.1.10 wrote for Saw Softening (table_reference.json) and for user tables in a Poly Grid preset.
     The file reference's last field lists its owner; the caller binds it."""
-    return json.loads((HERE / "table_reference.json").read_text(encoding="utf-8"))
+    import hashlib
+    reference = json.loads((HERE / "table_reference.json").read_text(encoding="utf-8"))
+    entry, data = embedded_tables()[0]
+    f = reference["fields"]
+    f["#4767"]["value"] = DEFAULT_TABLE
+    file = f["#4766"]["value"]["fields"]
+    file["#1298"]["value"] = f"{DEFAULT_TABLE}.wt"
+    file["#3386"]["value"] = entry
+    file["#3284"]["value"] = ""
+    file["#1299"]["value"]["fields"]["#22"]["value"] = list(hashlib.md5(data).digest())
+    file["#23"] = v("Int32", len(data))
+    return reference
+
+
+def embedded_tables():
+    """The files to embed after the document: (ZIP entry, bytes)."""
+    return [(f"wavetables/{DEFAULT_TABLE}.wt", (HERE / f"{DEFAULT_TABLE}.wt").read_bytes())]
 
 
 # The panel, as Bitwig's own devices (and animatek's atek303, github.com/animatek/animatek-bitwig) build it: framed
@@ -115,26 +136,32 @@ def native_panel(spec, ref, backdrop_ref, knobs, toggles, choices, drawing_ref, 
         return [obj(3767, "wavetable_panel_item", {
             **common(x, y, w, h),
             "tooltip_text#6867": v("String", "The wavetable: click its name to browse, or drop a .wt file here. WigTable's Apply to Device loads here too"),
-            "help_id#10543": v("String", ""), "help_location#10546": v("Byte", 0),
+            "help_id#10543": v("String", "eb.wavefilter.table"), "help_location#10546": v("Byte", 0),
             "data_model#6220": table_ref, "table_index#16530": position_ref,
             "color#11351": v("Byte", 4), "use_3d_view#11354": v("Bool", True),
             "show_title#13939": v("Bool", True), "allow_browsing#13940": v("Bool", True)})]
 
     def response(x, y, w, h):
         spectrum["fields"]["layout_settings#6226"] = v("Object", grid_layout(x, y, w, h))
+        # one F1 callout for the display: the response drawing's (an empty help ID keeps help_ids from adding one)
+        spectrum["fields"]["help_id#10543"] = v("String", "")
+        spectrum["fields"]["help_location#10546"] = v("Byte", 0)
         return [spectrum, *drawing(x, y, w, h)]    # the response shader over the native spectrum
 
     def fx(x, y, w, h):
-        return [obj(1704, "component_display_panel_item", {**common(x, y, w, h), "data_model#6220": fx_ref})]
+        return [obj(1704, "component_display_panel_item", {**common(x, y, w, h), "data_model#6220": fx_ref,
+                                                            "help_id#10543": v("String", "eb.wavefilter.fx"),
+                                                            "help_location#10546": v("Byte", 0)})]
 
     build = {"knob": knob, "toggle": toggle, "chooser": chooser, "table": table, "response": response, "fx": fx}
     sections = []
-    for sx, sy, sw, sh, contents in spec["panel"]["sections"]:
+    for (sx, sy, sw, sh, contents), help_name in zip(spec["panel"]["sections"], spec["panel"]["section_help"]):
         items = [it for kind, *args in contents for it in build[kind](*args)]
         sections.append(obj(1681, "grid_panel_item", {
             "layout_settings#6226": v("Object", grid_layout(sx, sy, sw, sh)), "items#6221": v("ObjectList", u.owned(*items)),
             "border_style#6228": v("Byte", 1), "title#6242": v("String", ""), "show_title#6243": v("Bool", False),
-            "title_color#6522": v("Byte", 6), "brightness#6245": v("Byte", 0)}))
+            "title_color#6522": v("Byte", 6), "brightness#6245": v("Byte", 0),
+            "help_id#10543": v("String", f"eb.wavefilter.{help_name}"), "help_location#10546": v("Byte", 0)}))
     loose = [it for kind, *args in spec["panel"].get("loose", ()) for it in build[kind](*args)]
     back = obj(5517, "", {**common(0, 0, spec["panel"]["width"], PANEL_HEIGHT), "tooltip_text#6867": v("String", ""),
                           "help_id#10543": v("String", ""), "help_location#10546": v("Byte", 0),
@@ -317,7 +344,35 @@ def document(spec, project, scan_bin, filter_bin, mix_bin, shader):
         wrapper[key] = object_ids[id(target)]
     revision = hashlib.sha1(f"{identity['uuid']}/v{spec.get('revision', 1)}".encode("utf-8")).hexdigest()
     from devices.common import help_ids
-    return help_ids.apply({"header": {"format_version": 3, "serialization_format": 2, "document_version": 207,
-                           "object_offset": 0, "resources_offset": 0, "flags": 0},
-                           "metadata": u.metadata(project, revision), "body": body, "meta_nonce": "0" * 32, "body_nonce": "0" * 32},
-                          project["name"].replace("EB ", "").replace("-", "").lower())
+    doc = help_ids.apply({"header": {"format_version": 3, "serialization_format": 2, "document_version": 207,
+                          "object_offset": 0, "resources_offset": 0, "flags": 0},
+                          "metadata": u.metadata(project, revision), "body": body, "meta_nonce": "0" * 32, "body_nonce": "0" * 32},
+                         project["name"].replace("EB ", "").replace("-", "").lower())
+    callout_sides(panel, spec["panel"]["width"])
+    return doc
+
+
+def callout_sides(panel, width):
+    """F1 callouts on the side of the panel each item sits on. help_ids decides by the item's own x, but items in a
+    section are placed relative to it, so here the section's x counts (the display's on the left, the controls' on the
+    right)."""
+    def x_of(item):
+        ls = item["fields"].get("layout_settings#6226", {}).get("value")
+        return ls["fields"]["x#6215"]["value"] + ls["fields"]["width#6217"]["value"] / 2 if isinstance(ls, dict) else 0
+
+    def items(group):
+        return [e.get("Object", e) for e in group["fields"]["items#6221"]["value"]]
+
+    def mark(item, side):
+        f = item["fields"]
+        if item.get("class_id") != 1681 and f.get("help_id#10543", {}).get("value", "").count(".") >= 2:
+            f["help_location#10546"] = v("Byte", side)
+
+    root = panel["fields"]["root_item#6212"]["value"]
+    for item in items(root.get("Object", root)):
+        side = 1 if x_of(item) < width / 2 else 2
+        mark(item, side)
+        if item.get("class_id") == 1681:
+            item["fields"]["help_location#10546"] = v("Byte", 0)    # a section: no callout of its own
+            for child in items(item):
+                mark(child, side)
