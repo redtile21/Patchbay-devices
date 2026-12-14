@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "projectId": "elodea-blackstar.wavefilter-probe",
+  "name": "EB WaveFilter Probe",
+  "surface": "device",
+  "target": {
+    "bitwigVersion": "6.1.10",
+    "platform": "macos-arm64"
+  },
+  "identity": {
+    "uuid": "5dfd9d60-c178-4175-a3dc-3fdc2bd76c29",
+    "creator": "Elodea Blackstar",
+    "category": "Audio FX"
+  },
+  "presentation": {
+    "type": "audio-fx",
+    "description": "Test device, not for release: does Bitwig's wavetable oscillator work inside a Patchbay device and feed Nitro?"
+  },
+  "sources": {
+    "nitro": [
+      "clock.nitro",
+      "reader.nitro"
+    ],
+    "sksl": [
+      "panel.sksl"
+    ]
+  },
+  "adapter": {
+    "type": "external-builder",
+    "argv": [
+      "python",
+      "{workspace}/build.py",
+      "--out",
+      "{output}"
+    ]
+  },
+  "output": {
+    "path": "build/macos-6.1.10/EB WaveFilter Probe.bwdevice",
+    "libraryPath": "EB WaveFilter Probe.bwdevice"
+  },
+  "preflight": {
+    "profile": "source-document",
+    "recallSafety": {
+      "canary": "magic",
+      "arrays": []
+    }
+  }
+}

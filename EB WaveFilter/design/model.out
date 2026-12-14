@@ -1,0 +1,45 @@
+Standard Four: 4 frames x 2048
+Readout: sliding DFT vs exact harmonics, worst 0.000 dB; settles 256 samples (5.3 ms) after a jump from the first to the last frame
+Bank accuracy at the band centres (Standard Four, middle frame, F = 200 Hz), worst error:
+  Resonance   0%  Peaks    3.41 dB
+  Resonance   0%  Invert   0.16 dB
+  Resonance  50%  Peaks    0.14 dB
+  Resonance  50%  Invert   0.02 dB
+  Resonance 100%  Peaks    0.99 dB
+  Resonance 100%  Invert   0.79 dB
+Levels (make-up gain applied, then the safety tanh):
+  noise           Resonance   0% F    55 Hz  make-up +13.7 dB  RMS change  -14.1 dB  peak after safety -15.8 dBFS
+  noise           Resonance   0% F   440 Hz  make-up  +9.2 dB  RMS change   -9.4 dB  peak after safety -10.1 dBFS
+  noise           Resonance  50% F    55 Hz  make-up +17.7 dB  RMS change  -17.3 dB  peak after safety -21.3 dBFS
+  noise           Resonance  50% F   440 Hz  make-up +13.1 dB  RMS change  -13.4 dB  peak after safety -14.4 dBFS
+  noise           Resonance 100% F    55 Hz  make-up +18.1 dB  RMS change  -24.6 dB  peak after safety -29.4 dBFS
+  noise           Resonance 100% F   440 Hz  make-up +17.1 dB  RMS change  -17.8 dB  peak after safety -19.6 dBFS
+  sine on band 1  Resonance  50% F   220 Hz  make-up +14.6 dB  peak  +14.6 dB  peak after safety  -0.0 dBFS
+  sine on band 1  Resonance 100% F   220 Hz  make-up +18.1 dB  peak  +18.0 dB  peak after safety  -0.0 dBFS
+Auto gain instead (level match, 0.3 s, at most +24 dB), then the safety tanh; second half of 1 s:
+  noise           Resonance   0% F    55 Hz  RMS change   -4.0 dB  peak  -5.4 dBFS
+  noise           Resonance  50% F    55 Hz  RMS change  -10.2 dB  peak -13.9 dBFS
+  noise           Resonance 100% F    55 Hz  RMS change  -19.7 dB  peak -23.5 dBFS
+  noise           Resonance   0% F   440 Hz  RMS change   -0.0 dB  peak  -1.5 dBFS
+  noise           Resonance  50% F   440 Hz  RMS change   -1.5 dB  peak  -3.5 dBFS
+  noise           Resonance 100% F   440 Hz  RMS change   -9.0 dB  peak -11.3 dBFS
+  sine on band 1  Resonance   0% F   220 Hz  RMS change   -0.6 dB  peak  -0.1 dBFS
+  sine on band 1  Resonance  50% F   220 Hz  RMS change   -0.6 dB  peak  -0.1 dBFS
+  sine on band 1  Resonance 100% F   220 Hz  RMS change   -0.4 dB  peak  -0.1 dBFS
+Morph: Position 0 -> 100% in 0.5 s, largest band-level step between 16-sample blocks: 5.55 dB
+Cost: about 2128 operations per sample (stereo bank 1536, readout 512, coefficients 80), 102 M/s at 48 kHz
+
+Default-table survey: 199 factory tables with 8+ frames, 89 morph with < 3 dB dips
+  dips   travel  step   frames x size  table
+   0.0    28.4   0.22    128 x 2048  Analog/Saw Softening.wt
+   0.2    26.3   0.29    128 x 2048  LFO and Sequences/Segment Bend Ramp.wt
+   0.2    26.3   0.29    128 x 2048  LFO and Sequences/Segment Bend Saw.wt
+   0.0    34.6   0.48    128 x 2048  Acoustic/Karplus Upper.wt
+   0.0    34.4   0.53    128 x 2048  Acoustic/Karplus Pluck.wt
+   0.0    30.5   0.50    128 x 2048  Acoustic/Karplus Mid.wt
+   0.0    31.1   0.52     63 x  128  Harmonics/Sine – Saw.wt
+   0.0    27.2   0.43     64 x  512  Fractal/Bell Fractal +1.wt
+   0.0    30.2   0.53    128 x 2048  Acoustic/Karplus Broad.wt
+   0.0    30.1   0.53     64 x  512  Fractal/Bell Fractal +2.wt
+   0.0    33.8   0.63    128 x 2048  Acoustic/Airy Karplus.wt
+   0.0    16.1   0.20    128 x 2048  LFO and Sequences/PD Square +.wt

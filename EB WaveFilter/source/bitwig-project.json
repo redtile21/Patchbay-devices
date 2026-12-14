@@ -1,0 +1,230 @@
+{
+  "schemaVersion": 1,
+  "projectId": "elodea-blackstar.wavefilter",
+  "name": "EB WaveFilter",
+  "surface": "device",
+  "target": {
+    "bitwigVersion": "6.1.10",
+    "platform": "macos-arm64"
+  },
+  "identity": {
+    "uuid": "6ec358ba-fce5-4550-b5aa-2c932020e44a",
+    "creator": "Elodea Blackstar",
+    "category": "Audio FX"
+  },
+  "presentation": {
+    "type": "audio-fx",
+    "description": "Elodea Blackstar morphing filter: the filter takes its shape from a wavetable frame, a lowpass table gives a lowpass, and Position morphs through the table."
+  },
+  "sources": {
+    "nitro": [
+      "scan.nitro",
+      "wavefilter.nitro",
+      "mix.nitro"
+    ],
+    "sksl": [
+      "panel.sksl"
+    ]
+  },
+  "adapter": {
+    "type": "external-builder",
+    "argv": [
+      "python",
+      "{workspace}/build.py",
+      "--out",
+      "{output}"
+    ]
+  },
+  "output": {
+    "path": "build/macos-6.1.10/EB WaveFilter.bwdevice",
+    "libraryPath": "EB WaveFilter.bwdevice"
+  },
+  "preflight": {
+    "profile": "source-document",
+    "recallSafety": {
+      "canary": "magic",
+      "arrays": [
+        {
+          "name": "costab",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "bins",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "re",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "im",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "idx",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "pts",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "sm",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "cache",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "valid",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "last",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "cur",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "fb",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "tgt",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "tge",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "pm",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "aug",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "cg",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "ca1",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "cm0",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "cm1",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "cm2",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "dg",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "da1",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "dm0",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "dm1",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "dm2",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "l1",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "l2",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "r1",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "r2",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        }
+      ]
+    }
+  }
+}

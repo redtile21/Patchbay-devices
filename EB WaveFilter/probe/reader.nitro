@@ -1,0 +1,141 @@
+// EB WaveFilter probe (revision 7): reads the wavetable LFO's output, one cycle = 2048 samples, with a sliding DFT
+// and sends the first six harmonic levels, the raw peak (1 s decay) and the measured pitch to the display.
+component wf_probe_reader
+{
+    audio_inport in;
+    audio_inport f32 table;
+    value_inport i32 read;
+    value_inport i32 listen;
+
+    audio_outport out;
+    audio_outport f32<4> display;
+    audio_outport f32<4> display2;
+
+    f32[2048] buf;
+    f32[6] xr;
+    f32[6] xi;
+    f32[6] cr;
+    f32[6] ci;
+    i32 wp = 0;
+    i32 nper = 2048;
+    i32 magic = 0;
+    i32 count = 0;
+    f32 prev = 0.0;
+    i32 since = 0;
+    f32 hz = 0.0;
+    f32 peak = 0.0;
+
+    f32 norm(f32 a, f32 n)
+    {
+        f32 l = fmax(0.000001, a * 2.0 / n);
+        return fmax(0.0, fmin(1.0, (20.0 * log10(l) + 60.0) / 60.0));
+    }
+
+    reset
+    {
+        magic = 0;
+    }
+
+    process
+    {
+        f32 sr = EC.samplerate;
+        if (magic != 917)
+        {
+            magic = 917;
+            wp = 0;
+            count = 0;
+            i32 j = 0;
+            while (j < 2048)
+            {
+                buf[j] = 0.0;
+                j = j + 1;
+            }
+            i32 k0 = 0;
+            while (k0 < 6)
+            {
+                f32 w0 = 6.283185307179586 * cast(k0 + 1, f32) / cast(nper, f32);
+                cr[k0] = cos(w0);
+                ci[k0] = sin(w0);
+                xr[k0] = 0.0;
+                xi[k0] = 0.0;
+                k0 = k0 + 1;
+            }
+        }
+        f32<> a = in;
+        f32 t = table;
+        f32 x = t;
+        if (read == 1)
+        {
+            x = a[0];
+        }
+        f32 old = buf[wp];
+        buf[wp] = x;
+        wp = wp + 1;
+        if (wp >= nper)
+        {
+            wp = 0;
+        }
+        f32 d = x - old;
+        i32 k = 0;
+        while (k < 6)
+        {
+            f32 ar = xr[k] + d;
+            f32 ai = xi[k];
+            xr[k] = ar * cr[k] - ai * ci[k];
+            xi[k] = ar * ci[k] + ai * cr[k];
+            k = k + 1;
+        }
+        // exact recompute now and then, against float drift (oldest sample first)
+        count = count + 1;
+        if (count >= 16384)
+        {
+            count = 0;
+            i32 kr = 0;
+            while (kr < 6)
+            {
+                f32 sre = 0.0;
+                f32 sim = 0.0;
+                i32 m = 0;
+                while (m < nper)
+                {
+                    i32 bi = wp + m;
+                    if (bi >= nper)
+                    {
+                        bi = bi - nper;
+                    }
+                    f32 ph = 6.283185307179586 * cast((kr + 1) * m, f32) / cast(nper, f32);
+                    sre = sre + buf[bi] * cos(ph);
+                    sim = sim - buf[bi] * sin(ph);
+                    m = m + 1;
+                }
+                xr[kr] = sre;
+                xi[kr] = sim;
+                kr = kr + 1;
+            }
+        }
+        // pitch from upward zero crossings
+        since = since + 1;
+        if (prev < 0.0 && x >= 0.0)
+        {
+            hz = sr / cast(since, f32);
+            since = 0;
+        }
+        if (since > 48000)
+        {
+            hz = 0.0;
+            since = 0;
+        }
+        prev = x;
+        peak = fmax(fabs(x), peak * exp(-1.0 / sr));
+        f32 fn = cast(nper, f32);
+        out = a;
+        if (listen == 1)
+        {
+            out = <t, t>;
+        }
+        display = <norm(sqrt(xr[0] * xr[0] + xi[0] * xi[0]), fn), norm(sqrt(xr[1] * xr[1] + xi[1] * xi[1]), fn),
+                   norm(sqrt(xr[2] * xr[2] + xi[2] * xi[2]), fn), norm(sqrt(xr[3] * xr[3] + xi[3] * xi[3]), fn)>;
+        display2 = <norm(sqrt(xr[4] * xr[4] + xi[4] * xi[4]), fn), norm(sqrt(xr[5] * xr[5] + xi[5] * xi[5]), fn),
+                    norm(peak * fn * 0.5, fn), hz / 4000.0>;
+    }
+}

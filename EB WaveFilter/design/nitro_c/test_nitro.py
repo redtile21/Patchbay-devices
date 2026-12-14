@@ -1,0 +1,188 @@
+"""Runs the device's own Nitro (translated to C by nitro2c.py, built by build.sh) and checks it.
+Run: uv run --with numpy python test_nitro.py [pass|sweep|jump|ref|all]"""
+from __future__ import annotations
+
+import ctypes
+import math
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent.parent / "source"))
+import ref  # noqa: E402
+import test_dsp as td  # noqa: E402
+
+SR = 48000.0
+D = 308
+LIB = ctypes.CDLL(str(HERE / "build" / "libwf.dylib"))
+F32P = ctypes.POINTER(ctypes.c_float)
+
+
+def p32(a):
+    return a.ctypes.data_as(F32P)
+
+
+def device(frames, x, params, warm=12000, lat=0, sr=SR, fresh=True):
+    """x: n x 2; params: n x 9 array or a dict. Returns (out n x 2, display n x 8)."""
+    n = len(x)
+    if isinstance(params, dict):
+        row = [params["position"], params["freq"], params["depth"], params["res"], params["mix"], params["output"],
+               float(params["invert"]), float(params["autogain"]), float(params.get("phase", 0))]
+        params = np.tile(np.array(row, dtype=np.float32), (n, 1))
+    params = np.ascontiguousarray(params, dtype=np.float32)
+    fr = np.ascontiguousarray(frames, dtype=np.float32)
+    xl = np.ascontiguousarray(x[:, 0], dtype=np.float32)
+    xr = np.ascontiguousarray(x[:, 1], dtype=np.float32)
+    ol = np.zeros(n, np.float32)
+    orr = np.zeros(n, np.float32)
+    disp = np.zeros((n, 8), np.float32)
+    LIB.run(ctypes.c_int(n), p32(xl), p32(xr), p32(params), p32(fr), ctypes.c_int(len(fr)), ctypes.c_int(lat),
+            ctypes.c_float(sr), p32(ol), p32(orr), p32(disp), ctypes.c_int(warm), ctypes.c_int(1 if fresh else 0))
+    return np.stack([ol, orr], 1).astype(float), disp
+
+
+def noise(n, seed=1, top=16000.0):
+    rng = np.random.default_rng(seed)
+    x = rng.standard_normal((n, 2)) * 0.1
+    X = np.fft.rfft(x, axis=0)
+    f = np.fft.rfftfreq(n, 1 / SR)
+    X[f > top] = 0
+    return np.fft.irfft(X, n, axis=0)
+
+
+def saw_frames(count=2):
+    """Band-limited sawtooth (harmonics 1..1023 at 1/h, sine phase): a flat curve with zero phase, so the filter is a
+    pure delay."""
+    n = np.arange(2048)
+    h = np.arange(1, 1024)[:, None]
+    saw = (np.sin(2 * np.pi * h * n / 2048) / h).sum(0) * 0.5
+    return np.tile(saw, (count, 1))
+
+
+def resid_db(y, x, lo=4000):
+    e = y[lo:] - x[lo:]
+    return 10 * math.log10(np.sum(e ** 2) / np.sum(x[lo:] ** 2) + 1e-30)
+
+
+def delayed(x, d=D):
+    out = np.zeros_like(x)
+    out[d:] = x[:-d]
+    return out
+
+
+def test_pass():
+    """A sawtooth table is a flat filter at every setting: the output is the input 308 samples late. Both a sawtooth
+    with its jump at the start and one with it mid-cycle (as real tables have it), in both Phase modes."""
+    x = noise(48000)
+    worst = -999
+    for label, fr in (("jump at 0  ", saw_frames()), ("jump mid   ", td.saw_mid(2))):
+        for ph in (0, 1):
+            for F in (1.0, 1.5, 3.0, 10.0, 47.0, 300.0, 1000.0):
+                y, _ = device(fr, x, td.params(freq=td.knob(F), phase=ph))
+                r = resid_db(y, delayed(x))
+                worst = max(worst, r)
+                print(f"  pass {label} {'Min  ' if ph == 0 else 'Table'} F {F:7.1f} Hz: residual {r:6.1f} dB")
+    assert worst < -60, worst
+    print("pass: OK")
+
+
+def test_sweep():
+    """The same, with every knob moving: Frequency sweeping across octaves both ways, Position, Depth, Resonance,
+    Invert. Exercises engine switches, kernel rebuilds and crossfades."""
+    fr = td.saw_mid(8)
+    n = 48000 * 6
+    x = noise(n, 2)
+    t = np.arange(n) / SR
+    pr = np.zeros((n, 9), np.float32)
+    pr[:, 0] = 0.5 + 0.5 * np.sin(2 * np.pi * 0.7 * t)
+    pr[:, 1] = 0.5 + 0.5 * np.sin(2 * np.pi * 0.25 * t)    # 1 Hz .. 1 kHz and back, slowly
+    pr[:, 2] = 1.0 + 0.9 * np.sin(2 * np.pi * 1.3 * t)
+    pr[:, 3] = 0.5 + 0.5 * np.sin(2 * np.pi * 0.9 * t)
+    pr[:, 4] = 1.0
+    pr[:, 6] = (np.sin(2 * np.pi * 0.4 * t) > 0)
+    pr[:, 8] = (np.sin(2 * np.pi * 0.3 * t + 1.0) > 0)    # Phase flips too
+    t0 = time.time()
+    y, _ = device(fr, x, pr)
+    el = time.time() - t0
+    r = resid_db(y, delayed(x))
+    seg = [resid_db(y[i:i + 24000], delayed(x)[i:i + 24000], 0) for i in range(4000, n - 24000, 24000)]
+    print(f"  sweep: residual {r:6.1f} dB overall, worst half second {max(seg):6.1f} dB; {el:.1f} s to run {n / SR:.0f} s")
+    assert max(seg) < -50, seg
+    print("sweep: OK")
+
+
+def test_ref():
+    """Real filter tables at fixed settings against ref.py (after both have settled)."""
+    cases = [("Classic", "Fat Q Lowpass", 10.0, 0.0, 0.0, 0), ("Classic", "Fat Q Lowpass", 10.0, 0.0, 0.0, 1),
+             ("Classic", "Fat Q Highpass", 300.0, 0.5, 0.0, 0), ("Classic", "Fat Q Highpass", 300.0, 0.5, 0.0, 1),
+             ("Combs", None, 30.0, 0.3, 0.5, 0), ("Formants", None, 3.0, 0.6, 0.0, 1),
+             ("Classic", "Fat Q Lowpass", 1.2, 0.0, 1.0, 0), ("Classic", "Tilt", 1.0, 0.0, 0.0, 0)]
+    n = 30000
+    x = noise(n, 3)
+    for folder, name, F, pos, res, ph in cases:
+        files = sorted((td.FILTERS / folder).glob("*.wt"))
+        f = next((p for p in files if name and name in p.stem), files[0])
+        fr = td.read_wt(f)
+        p = td.params(freq=td.knob(F), position=pos, res=res, phase=ph)
+        y, disp = device(fr, x, p, warm=20000)
+        t0 = time.time()
+        yr, _ = ref.run(fr, x, p, warm=20000)
+        r = resid_db(y, yr, 6000)
+        lvl = 10 * math.log10(np.mean(yr[6000:] ** 2) / np.mean(x ** 2))
+        print(f"  ref {f.stem[:24]:24s} F {F:6.1f} pos {pos:.1f} res {res:.1f} {'Min  ' if ph == 0 else 'Table'}: device vs ref {r:6.1f} dB "
+              f"(filter level {lvl:5.1f} dB; ref took {time.time() - t0:.0f} s)")
+        assert r < -50, r
+    print("ref: OK")
+
+
+def test_jump():
+    """Fast Frequency moves across several octaves at once (a 4096 engine handing over to 1024): each engine's
+    convolution history must stay its own. A flat table can't show this (only its newest partition is nonzero), so
+    this uses a resonant lowpass on a band-limited sawtooth (harmonics below 8 kHz) and measures what the output has
+    above 12 kHz. Rev 5 put the two engines' histories in the same place when their sizes were two octaves apart:
+    -41 dB on the triangle and -50 dB on the jumps, with clicks.
+    The triangle (6 octaves in 0.125 s) is fast enough that the engine itself puts its resonance's glide above 12 kHz:
+    ref.py, which hands over at once, has -57 dB there. So the device must stay within 3 dB of ref.py on it."""
+    fr = td.read_wt(td.FILTERS / "Sweeping/Screaming LP.wt")
+    n = 48000 * 2
+    t = np.arange(n) / SR
+    x = np.zeros(n)
+    for h in range(1, int(8000 / 110)):
+        x += np.sin(2 * np.pi * 110 * h * t) / h
+    x = np.stack([x, x], 1) * 0.2
+
+    def hf(y):
+        y = y[24000:, 0]
+        Y = np.abs(np.fft.rfft(y * np.hanning(len(y)))) ** 2
+        f = np.fft.rfftfreq(len(y), 1 / SR)
+        return 10 * math.log10(Y[f > 12000].sum() / Y[(f > 20) & (f < 8000)].sum() + 1e-30)
+
+    cases = (("triangle 6 octaves, 0.25 s", 0.2 + 0.6 * np.abs(2 * ((t / 0.25) % 1) - 1), True),
+             ("jumps of 6 octaves, 0.5 s", np.where((t / 0.5) % 1 < 0.5, 0.25, 0.75), False))
+    base = dict(position=0.5, depth=1.0, res=0.0, mix=1.0, output=0.0, invert=False, autogain=False, phase=0)
+    for name, fc, vs_ref in cases:
+        pr = np.zeros((n, 9), np.float32)
+        pr[:, 0] = 0.5
+        pr[:, 1] = fc
+        pr[:, 2] = 1.0
+        pr[:, 4] = 1.0
+        y, _ = device(fr, x, pr)
+        got = hf(y)
+        if vs_ref:
+            yr, _ = ref.run(fr, x, lambda i: dict(base, freq=float(fc[i])), warm=12000)
+            want = hf(yr)
+            print(f"  jump: {name}: above 12 kHz {got:6.1f} dB (ref.py {want:6.1f} dB)")
+            assert got < want + 3, (got, want)
+        else:
+            print(f"  jump: {name}: above 12 kHz {got:6.1f} dB")
+            assert got < -70, got
+    print("jump: OK")
+
+if __name__ == "__main__":
+    which = sys.argv[1] if len(sys.argv) > 1 else "all"
+    for name in ("pass", "sweep", "jump", "ref"):
+        if which in (name, "all"):
+            globals()["test_" + name]()

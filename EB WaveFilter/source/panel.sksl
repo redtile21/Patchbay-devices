@@ -1,0 +1,200 @@
+// EB WaveFilter response display (wavefilter.nitro packs the data; see its header).
+// audioLow.x: (freq code * 64 + code 0) * 64 + code 1, over 2^24 (freq: log 1 Hz..1 kHz, 0..2047)
+// audioLow.yzw, audioMedium.xyzw: codes 2-29, four 6-bit codes per float ((24 - dB) / 2: +24..-102 dB), over 2^24
+// Draws the filter's curve (a smooth line through its dB at the 30 1/3-octave centres) on a log 20 Hz - 20 kHz axis
+// over Bitwig's spectrum of the output and a faint 0 dB line (the Cutoff knob shows the Hz; rev 8).
+// Glyph helpers from EB Enhance's panel.sksl.
+uniform float4 audioLow;
+uniform float4 audioMedium;
+float sdseg(float2 p, float2 a, float2 b) {
+    float2 pa = p - a;
+    float2 ba = b - a;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.);
+    return length(pa - ba * h);
+}
+// Monoline sans-serif digit in a 1 x 2 box; d < 0 draws nothing.
+float digit(float2 q, float d) {
+    if (d < 0.) return 0.;
+    float m = 10.;
+    if (d < 0.5) {
+        m = min(m, sdseg(q, float2(0.25, 0.05), float2(0.75, 0.05)));
+        m = min(m, sdseg(q, float2(0.75, 0.05), float2(0.92, 0.35)));
+        m = min(m, sdseg(q, float2(0.92, 0.35), float2(0.92, 1.65)));
+        m = min(m, sdseg(q, float2(0.92, 1.65), float2(0.75, 1.95)));
+        m = min(m, sdseg(q, float2(0.75, 1.95), float2(0.25, 1.95)));
+        m = min(m, sdseg(q, float2(0.25, 1.95), float2(0.08, 1.65)));
+        m = min(m, sdseg(q, float2(0.08, 1.65), float2(0.08, 0.35)));
+        m = min(m, sdseg(q, float2(0.08, 0.35), float2(0.25, 0.05)));
+    }
+    else if (d < 1.5) {
+        m = min(m, sdseg(q, float2(0.18, 0.45), float2(0.55, 0.05)));
+        m = min(m, sdseg(q, float2(0.55, 0.05), float2(0.55, 1.95)));
+    }
+    else if (d < 2.5) {
+        m = min(m, sdseg(q, float2(0.1, 0.4), float2(0.25, 0.1)));
+        m = min(m, sdseg(q, float2(0.25, 0.1), float2(0.5, 0.05)));
+        m = min(m, sdseg(q, float2(0.5, 0.05), float2(0.75, 0.1)));
+        m = min(m, sdseg(q, float2(0.75, 0.1), float2(0.9, 0.4)));
+        m = min(m, sdseg(q, float2(0.9, 0.4), float2(0.85, 0.75)));
+        m = min(m, sdseg(q, float2(0.85, 0.75), float2(0.1, 1.95)));
+        m = min(m, sdseg(q, float2(0.1, 1.95), float2(0.92, 1.95)));
+    }
+    else if (d < 3.5) {
+        m = min(m, sdseg(q, float2(0.12, 0.12), float2(0.5, 0.05)));
+        m = min(m, sdseg(q, float2(0.5, 0.05), float2(0.85, 0.25)));
+        m = min(m, sdseg(q, float2(0.85, 0.25), float2(0.85, 0.65)));
+        m = min(m, sdseg(q, float2(0.85, 0.65), float2(0.45, 0.95)));
+        m = min(m, sdseg(q, float2(0.45, 0.95), float2(0.88, 1.25)));
+        m = min(m, sdseg(q, float2(0.88, 1.25), float2(0.9, 1.7)));
+        m = min(m, sdseg(q, float2(0.9, 1.7), float2(0.5, 1.95)));
+        m = min(m, sdseg(q, float2(0.5, 1.95), float2(0.1, 1.85)));
+    }
+    else if (d < 4.5) {
+        m = min(m, sdseg(q, float2(0.75, 1.95), float2(0.75, 0.05)));
+        m = min(m, sdseg(q, float2(0.75, 0.05), float2(0.05, 1.35)));
+        m = min(m, sdseg(q, float2(0.05, 1.35), float2(0.95, 1.35)));
+    }
+    else if (d < 5.5) {
+        m = min(m, sdseg(q, float2(0.9, 0.05), float2(0.2, 0.05)));
+        m = min(m, sdseg(q, float2(0.2, 0.05), float2(0.12, 0.95)));
+        m = min(m, sdseg(q, float2(0.12, 0.95), float2(0.5, 0.85)));
+        m = min(m, sdseg(q, float2(0.5, 0.85), float2(0.85, 0.95)));
+        m = min(m, sdseg(q, float2(0.85, 0.95), float2(0.92, 1.5)));
+        m = min(m, sdseg(q, float2(0.92, 1.5), float2(0.75, 1.9)));
+        m = min(m, sdseg(q, float2(0.75, 1.9), float2(0.45, 1.97)));
+        m = min(m, sdseg(q, float2(0.45, 1.97), float2(0.1, 1.8)));
+    }
+    else if (d < 6.5) {
+        m = min(m, sdseg(q, float2(0.85, 0.15), float2(0.5, 0.05)));
+        m = min(m, sdseg(q, float2(0.5, 0.05), float2(0.18, 0.35)));
+        m = min(m, sdseg(q, float2(0.18, 0.35), float2(0.1, 1.0)));
+        m = min(m, sdseg(q, float2(0.1, 1.0), float2(0.1, 1.6)));
+        m = min(m, sdseg(q, float2(0.1, 1.6), float2(0.4, 1.95)));
+        m = min(m, sdseg(q, float2(0.4, 1.95), float2(0.75, 1.9)));
+        m = min(m, sdseg(q, float2(0.75, 1.9), float2(0.92, 1.55)));
+        m = min(m, sdseg(q, float2(0.92, 1.55), float2(0.8, 1.15)));
+        m = min(m, sdseg(q, float2(0.8, 1.15), float2(0.45, 1.05)));
+        m = min(m, sdseg(q, float2(0.45, 1.05), float2(0.12, 1.3)));
+    }
+    else if (d < 7.5) {
+        m = min(m, sdseg(q, float2(0.08, 0.05), float2(0.92, 0.05)));
+        m = min(m, sdseg(q, float2(0.92, 0.05), float2(0.4, 1.95)));
+    }
+    else if (d < 8.5) {
+        m = min(m, sdseg(q, float2(0.5, 0.95), float2(0.15, 0.7)));
+        m = min(m, sdseg(q, float2(0.15, 0.7), float2(0.15, 0.3)));
+        m = min(m, sdseg(q, float2(0.15, 0.3), float2(0.5, 0.05)));
+        m = min(m, sdseg(q, float2(0.5, 0.05), float2(0.85, 0.3)));
+        m = min(m, sdseg(q, float2(0.85, 0.3), float2(0.85, 0.7)));
+        m = min(m, sdseg(q, float2(0.85, 0.7), float2(0.5, 0.95)));
+        m = min(m, sdseg(q, float2(0.5, 0.95), float2(0.1, 1.25)));
+        m = min(m, sdseg(q, float2(0.1, 1.25), float2(0.1, 1.7)));
+        m = min(m, sdseg(q, float2(0.1, 1.7), float2(0.5, 1.95)));
+        m = min(m, sdseg(q, float2(0.5, 1.95), float2(0.9, 1.7)));
+        m = min(m, sdseg(q, float2(0.9, 1.7), float2(0.9, 1.25)));
+        m = min(m, sdseg(q, float2(0.9, 1.25), float2(0.5, 0.95)));
+    }
+    else {
+        m = min(m, sdseg(q, float2(0.15, 1.85), float2(0.5, 1.95)));
+        m = min(m, sdseg(q, float2(0.5, 1.95), float2(0.82, 1.65)));
+        m = min(m, sdseg(q, float2(0.82, 1.65), float2(0.9, 1.0)));
+        m = min(m, sdseg(q, float2(0.9, 1.0), float2(0.9, 0.4)));
+        m = min(m, sdseg(q, float2(0.9, 0.4), float2(0.6, 0.05)));
+        m = min(m, sdseg(q, float2(0.6, 0.05), float2(0.25, 0.1)));
+        m = min(m, sdseg(q, float2(0.25, 0.1), float2(0.08, 0.45)));
+        m = min(m, sdseg(q, float2(0.08, 0.45), float2(0.2, 0.85)));
+        m = min(m, sdseg(q, float2(0.2, 0.85), float2(0.55, 0.95)));
+        m = min(m, sdseg(q, float2(0.55, 0.95), float2(0.88, 0.7)));
+    }
+    return 1. - smoothstep(.09, .16, m);
+}
+// Whole number (0..99999), top-left at o, digit height h; leading zeros are not drawn.
+float whole(float2 p, float2 o, float h, float val) {
+    float w = h * .5;
+    float adv = w * 1.45;
+    float2 s = p - o;
+    float a = floor(max(val, 0.) + .5);
+    float tt = floor(a / 10000.);
+    float th = mod(floor(a / 1000.), 10.);
+    float hu = mod(floor(a / 100.), 10.);
+    float te = mod(floor(a / 10.), 10.);
+    float on = mod(a, 10.);
+    float lit = 0.;
+    lit = max(lit, digit(s / w, a >= 10000. ? tt : -1.));
+    lit = max(lit, digit((s - float2(adv, 0.)) / w, a >= 1000. ? th : -1.));
+    lit = max(lit, digit((s - float2(2. * adv, 0.)) / w, a >= 100. ? hu : -1.));
+    lit = max(lit, digit((s - float2(3. * adv, 0.)) / w, a >= 10. ? te : -1.));
+    lit = max(lit, digit((s - float2(4. * adv, 0.)) / w, on));
+    return lit;
+}
+
+// the curve at band position u (band b's centre at u = b), Catmull-Rom through the targets, flat past the ends
+// (SkSL indexes arrays only by loop counters: the four neighbours are picked in a loop)
+float curve(float t[30], float u) {
+    float v = clamp(u, 0., 29.);
+    float i0 = min(floor(v), 28.);
+    float s = v - i0;
+    int i = int(i0);
+    int ia = i > 0 ? i - 1 : 0;
+    int ic = i + 1;
+    int id = i < 27 ? i + 2 : 29;
+    float p0 = 0.;
+    float p1 = 0.;
+    float p2 = 0.;
+    float p3 = 0.;
+    for (int k = 0; k < 30; k++) {
+        if (k == ia) { p0 = t[k]; }
+        if (k == i) { p1 = t[k]; }
+        if (k == ic) { p2 = t[k]; }
+        if (k == id) { p3 = t[k]; }
+    }
+    float c = p1 + .5 * s * (p2 - p0 + s * (2. * p0 - 5. * p1 + 4. * p2 - p3 + s * (3. * (p1 - p2) + p3 - p0)));
+    return clamp(c, max(min(p1, p2) - 3., -130.), min(max(p1, p2) + 3., 24.));
+}
+
+half4 main(float2 fragCoord) {
+    // 64 x 24 grid units -> 256 x 96 design units
+    float2 p = fragCoord / iResolution.xy * float2(256., 96.);
+    float c0 = floor(audioLow.x * 16777216. + .5);
+    float t[30];
+    t[1] = 24. - 2. * mod(c0, 64.);
+    c0 = floor(c0 / 64.);
+    t[0] = 24. - 2. * mod(c0, 64.);
+    float codes[7];
+    codes[0] = audioLow.y; codes[1] = audioLow.z; codes[2] = audioLow.w;
+    codes[3] = audioMedium.x; codes[4] = audioMedium.y; codes[5] = audioMedium.z; codes[6] = audioMedium.w;
+    for (int i = 0; i < 7; i++) {
+        float c = floor(codes[i] * 16777216. + .5);
+        t[4 * i + 5] = 24. - 2. * mod(c, 64.);
+        c = floor(c / 64.);
+        t[4 * i + 4] = 24. - 2. * mod(c, 64.);
+        c = floor(c / 64.);
+        t[4 * i + 3] = 24. - 2. * mod(c, 64.);
+        t[4 * i + 2] = 24. - 2. * floor(c / 64.);
+    }
+    // x (0..256 over 20 Hz - 20 kHz) -> band position: band b's centre is 20 Hz * 2^((b + .5) / 3)
+    float px = 256. / iResolution.x;
+    float ylo = 1e9;
+    float yhi = -1e9;
+    const float T = 14.;
+    const float B = 94.;
+    const float Z = T + 24. / 96. * (B - T);   // 0 dB
+    for (int j = 0; j < 3; j++) {
+        float x = p.x + (float(j) - 1.) * px * .5;
+        float u = x / 256. * 29.897352853986263 - .5;
+        float db = curve(t, u);
+        // +24 dB at y 14, -72 dB at y 94 (deeper is clipped to the bottom)
+        float yc = min(T + (24. - db) / 96. * (B - T), B);
+        ylo = min(ylo, yc);
+        yhi = max(yhi, yc);
+    }
+    float3 yellow = float3(.98, .84, .36);
+    float3 blue = float3(.42, .74, .95);
+    float3 col = float3(0.);
+    float a = 0.;
+    if (abs(p.y - Z) < .35) { col = float3(.55, .58, .62); a = .35; }
+    if (p.y > ylo && p.y < B) { col = yellow; a = max(a, .16); }
+    float dl = max(max(ylo - p.y, p.y - yhi), 0.);
+    if (dl < 1.1 && p.y < B + 1.) { col = yellow; a = max(a, 1. - smoothstep(.5, 1.1, dl)); }
+    return half4(half3(col * a), half(a));
+}

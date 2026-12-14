@@ -1,0 +1,74 @@
+// EB WaveFilter: the table scan (ref.py, class Scan). Drives Bitwig's wavetable LFO through one cycle of one cached
+// Position step per window, one stored point per sample, and tells wavefilter.nitro which step and point it is.
+// Even windows refresh the two steps around Position (alternately), odd windows walk through all 128 steps.
+component eb_wavefilter_scan
+{
+    audio_inport f32 position = 0.0;
+
+    audio_outport f32 phase;
+    audio_outport f32 index;
+    audio_outport f32<2> sync;
+
+    i32 m = 0;
+    i32 slot = 0;
+    i32 step = 0;
+    i32 walk = 127;
+    i32 magic = 0;
+
+    process
+    {
+        if (magic != 271)
+        {
+            magic = 271;
+            m = 2064;
+            slot = -1;
+            walk = 127;
+        }
+        if (m >= 2064)
+        {
+            // four windows per cycle: step below Position, walk, step above Position, walk
+            slot = slot + 1;
+            if (slot > 3)
+            {
+                slot = 0;
+            }
+            m = 0;
+            if (slot == 1 || slot == 3)
+            {
+                walk = walk + 1;
+                if (walk > 127)
+                {
+                    walk = 0;
+                }
+                step = walk;
+            }
+            else
+            {
+                f32 p = fmax(0.0, fmin(1.0, position));
+                i32 s0 = cast(floor(p * 127.0), i32);
+                if (s0 > 127)
+                {
+                    s0 = 127;
+                }
+                step = s0;
+                if (slot == 2)
+                {
+                    step = s0 + 1;
+                    if (step > 127)
+                    {
+                        step = 127;
+                    }
+                }
+            }
+        }
+        i32 mm = m;
+        if (mm >= 2048)
+        {
+            mm = mm - 2048;
+        }
+        phase = cast(mm, f32) / 2048.0;
+        index = cast(step, f32) / 127.0;
+        sync = <cast(step, f32), cast(m, f32)>;
+        m = m + 1;
+    }
+}
