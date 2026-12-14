@@ -1,0 +1,18 @@
+// EB WaveFilter probe (revision 7): sweeps Bitwig's wavetable LFO through one cycle every 2048 samples, one stored
+// point per sample (tables are 2048 points per cycle), so the readout sees every point and nothing folds down.
+component wf_probe_clock
+{
+    audio_outport f32 phase;
+
+    f32 ph = 0.0;
+
+    process
+    {
+        phase = ph;
+        ph = ph + 1.0 / 2048.0;
+        if (ph >= 1.0)
+        {
+            ph = ph - 1.0;
+        }
+    }
+}

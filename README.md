@@ -32,6 +32,7 @@ Visualizer's spectrum no longer clips.
 | [EB Clipper](Bitwig-6.1.10/EB%20Clipper.bwdevice) | Audio FX | Ceiling, softness, tilt, Delta (hear what is removed), auto gain, 2x oversampling. | [Preview](previews/eb-clipper.png) |
 | [EB Visualizer](Bitwig-6.1.10/EB%20Visualizer.bwdevice) | Audio FX | Spectrum, scrolling waveform, level history and a stereo field of eight bands with a correlation bar. | [Preview](previews/eb-visualizer.png) |
 | [EB Enhance](Bitwig-6.1.10/EB%20Enhance.bwdevice) | Audio FX | One-knob enhancer: turn up Amount and the sound gets denser, warmer and louder. Multiband compression and saturation, width, master compressor and lookahead limiter; Smooth, Tone, Heavy and Mids modes, Punch for drums, 2x or 4x oversampling. Works on its own; guide in [EB Enhance/README.md](EB%20Enhance/README.md). | [Preview](previews/eb-enhance.png) |
+| [EB WaveFilter](Bitwig-6.1.10/EB%20WaveFilter.bwdevice) | Audio FX | Morphing filter drawn from a wavetable: each frame is a filter response and Position sweeps through them. Lowpass-bandpass-highpass by default; presets for a driven lowpass, moving notches, a flanger and vowels; any wavetable becomes a filter. Cutoff, Resonance, Depth, Invert, an FX slot and auto gain. Guide in [EB WaveFilter/README.md](EB%20WaveFilter/README.md). | [Preview](previews/eb-wavefilter.png) |
 
 ## Installing
 
@@ -41,7 +42,8 @@ Visualizer's spectrum no longer clips.
 
 **By hand:** download [EB-BlackStrip-0.9.3.zip](releases/EB-BlackStrip-0.9.3.zip) for Bitwig 6.1.10 or later
 ([EB-BlackStrip-0.9.2.zip](releases/EB-BlackStrip-0.9.2.zip) for 6.1.7 to 6.1.9), or
-[EB-Enhance-0.9.0.zip](releases/EB-Enhance-0.9.0.zip)), unpack it somewhere permanent and add its `Devices` folder in Patchbay under **Tools → Device Folders**, with the framework **Nitro Devices** ticked.
+[EB-Enhance-0.9.0.zip](releases/EB-Enhance-0.9.0.zip) or
+[EB-WaveFilter-0.9.0.zip](releases/EB-WaveFilter-0.9.0.zip)), unpack it somewhere permanent and add its `Devices` folder in Patchbay under **Tools → Device Folders**, with the framework **Nitro Devices** ticked.
 Install the mod `eb-strip-console-0.9.3.zip` from
 [patchbay-mods/channel-strip/releases](https://github.com/redtile21/patchbay-mods/tree/main/channel-strip/releases)
 with **Mods → Add Mod…**.
@@ -51,6 +53,13 @@ with **Mods → Add Mod…**.
 library's presets folder (`~/Documents/Bitwig Studio/Library/Presets/` by default). The same goes for EB Enhance's
 presets (Init, Drum Bus, Vocal Lift, Bass Fatten, Pad Widen, Mix Glue, Loud & Proud): copy
 [EB Enhance/presets](EB%20Enhance/presets)' `.bwpreset` files (also in its ZIP) into a `Presets/EB Enhance` folder there.
+
+**EB WaveFilter** needs its presets for its own wavetables: copy [EB WaveFilter/presets](EB%20WaveFilter/presets)'
+`.bwpreset` files (also in its ZIP) into a `Presets/EB WaveFilter` folder, then load **Init** on the device and choose
+**Save as Default Preset** from the device header's right-click menu, so a new EB WaveFilter opens on the
+lowpass-bandpass-highpass table. Its F1 help needs SenPi's **Devices: Framework Device Help** mod and
+`EB WaveFilter.help.properties` next to the device (in the ZIP's `Devices` folder; with the Launcher, copy it from
+[Bitwig-6.1.10](Bitwig-6.1.10) into the same folder as the device).
 
 ## License
 

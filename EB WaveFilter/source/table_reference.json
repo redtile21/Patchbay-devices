@@ -1,0 +1,93 @@
+{
+ "class_id": 3843,
+ "class_name": "",
+ "fields": {
+  "#4767": {
+   "type": "String",
+   "value": "Saw Softening"
+  },
+  "#4766": {
+   "type": "Object",
+   "value": {
+    "class_id": 1190,
+    "class_name": "",
+    "fields": {
+     "#1298": {
+      "type": "String",
+      "value": "Saw Softening.wt"
+     },
+     "#3386": {
+      "type": "String",
+      "value": ""
+     },
+     "#3284": {
+      "type": "String",
+      "value": "Bitwig/Essentials:13/wavetables/Wavetables/Analog/Saw Softening.wt"
+     },
+     "#3387": {
+      "type": "NullObject"
+     },
+     "#21": {
+      "type": "Object",
+      "value": {
+       "class_id": 692,
+       "class_name": "",
+       "fields": {
+        "#3163": {
+         "type": "ObjectList",
+         "value": []
+        }
+       }
+      }
+     },
+     "#1299": {
+      "type": "Object",
+      "value": {
+       "class_id": 482,
+       "class_name": "",
+       "fields": {
+        "#22": {
+         "type": "ByteArray",
+         "value": [
+          69,
+          71,
+          83,
+          204,
+          213,
+          175,
+          174,
+          98,
+          199,
+          3,
+          126,
+          249,
+          237,
+          9,
+          219,
+          198
+         ]
+        }
+       }
+      }
+     },
+     "#23": {
+      "type": "Int32",
+      "value": 524300
+     }
+    }
+   }
+  },
+  "#4024": {
+   "type": "String",
+   "value": ""
+  },
+  "#11284": {
+   "type": "Int16",
+   "value": 2048
+  },
+  "#11285": {
+   "type": "Byte",
+   "value": 128
+  }
+ }
+}

@@ -1,0 +1,45 @@
+// EB WaveFilter: the mixer, after the FX slot. wet: the filter's output through the FX slot (308 samples late);
+// dry: the input, delayed here by the same 308 samples. Mix blends them, Output sets the level (dB).
+component eb_wavefilter_mix
+{
+    audio_inport wet;
+    audio_inport dry;
+    audio_inport f32 mix = 1.0;
+    audio_inport f32 output = 0.0;
+
+    audio_outport out;
+
+    f32[512] dl;
+    f32[512] dr;
+    i32 dw = 0;
+
+    process
+    {
+        f32<2> w = wet;
+        f32<2> d = dry;
+        f32 mx = fmin(fmax(mix, 0.0), 1.0);
+        f32 og = exp(fmin(fmax(output, -24.0), 12.0) * 0.11512925464970229);
+        dw = dw + 1;
+        if (dw >= 512)
+        {
+            dw = 0;
+        }
+        dl[dw] = d[0];
+        dr[dw] = d[1];
+        i32 di = dw - 308;
+        if (di < 0)
+        {
+            di = di + 512;
+        }
+        f32 xl = dl[di];
+        f32 xr = dr[di];
+        f32 wl = w[0];
+        f32 wr = w[1];
+        if (wl != wl || wr != wr)
+        {
+            wl = 0.0;
+            wr = 0.0;
+        }
+        out = <(xl + (wl - xl) * mx) * og, (xr + (wr - xr) * mx) * og>;
+    }
+}

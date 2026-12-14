@@ -1,0 +1,2397 @@
+// EB WaveFilter: the filter (ref.py, class WaveFilter), rev 4: the time-warp engine.
+//
+// The filter is the table frame itself: a frame is a sawtooth through a filter, so one cycle of its derivative is that
+// filter's impulse response, sampled at its harmonics. Harmonic h sits at h * F Hz (F: Frequency, Hz of harmonic 1,
+// e^freq / 20 Hz). The frames of 128 Position steps are read from Bitwig's wavetable LFO as scan.nitro sweeps it.
+//
+// Time-warp: the filter is built once as an exact period of M points (M a power of two, M >= sr / F) and runs at the
+// fast rate M * F. The input is resampled to the fast rate (24-tap windowed sinc, cut at 0.88) and the output back
+// (16 taps). Moving Frequency only changes the rate. The convolution is uniformly partitioned overlap-save (blocks of
+// 256 fast samples, a 512-point FFT carrying both channels). Moving Position, Depth, Resonance or Invert rebuilds the
+// kernel (a job spread over samples, at most 1024 work units a sample; then a crossfade over 512 fast samples). When
+// Frequency leaves the octave, a second engine is built, its history filled in the background, then crossfaded in.
+// The delay is fixed: 308 samples (reported to Bitwig by the device's latency placeholder).
+//
+// Memory: frame cache 262144, input ring 2 x 98304, convolution history 4 x 98688 (384 partitions: a new
+// engine takes the other end from the one playing), kernels 2 x 131584 (two banks of 256 partitions),
+// the last minimum-phase grid 2 x 32768.
+//
+// Display: display.x = (F code * 64 + code 0) * 64 + code 1, over 2^24 (F code: log 1 Hz..1 kHz, 0..2047; code: the
+// filter's dB at a 1/3-octave centre (20 Hz..20 kHz), (24 - dB) / 2, 0..63); display.yzw, display2.xyzw = codes 2-29,
+// four per float, over 2^24.
+component eb_wavefilter
+{
+    audio_inport in;
+    audio_inport f32 position = 0.0;
+    audio_inport f32 freq = 6.907755;   // ln(Hz) of harmonic 20, ln 20..ln 20000 (the parameter's LOG domain)
+    audio_inport f32 depth = 1.0;
+    audio_inport f32 res = 0.0;
+    value_inport bool invert;
+    value_inport bool autogain;
+    value_inport i32 phase;       // 0 Minimum, 1 Table
+    audio_inport f32 table = 0.0;
+    audio_inport f32<2> sync;
+
+    audio_outport out;            // the filtered signal (auto gain applied), 308 samples late (mix.nitro: Mix, Output)
+    audio_outport f32<4> display;
+    audio_outport f32<4> display2;
+
+    // ---- frames
+    f32[262144] cache;
+    f32[128] valid;
+    f32[128] version;
+    i32 chg = 0;
+    i32 rcount = 0;       // points of the current window read in order
+    i32 rstep = -1;
+    i32 laststep = 0;
+    i32 haslast = 0;
+    // a new table: a fresh step re-read more than 0.01 off (allowing a one-point shift) makes every other step stale
+    f32 dz = 0.0;         // the window's largest change: same point, the next point, the previous point
+    f32 dn = 0.0;
+    f32 dv = 0.0;
+    f32 pold = 0.0;       // the previous point's old value (already overwritten)
+    i32 vcnt = 0;         // steps newly read
+
+    // ---- signal rings
+    f32[98304] xl;
+    f32[98304] xr;
+    i32 xw = 0;
+    f32[512] dl;
+    f32[512] dr;
+    i32 dw = 0;
+    f32 il = 0.0;
+    f32 ir = 0.0;
+    f32 ol = 0.0;
+    f32 orr = 0.0;
+
+    // ---- tables
+    f32[12312] sinin;     // 513 phases x 24 taps
+    f32[8208] sinout;     // 513 phases x 16 taps
+    f32[25] kwin;
+    f64 redq;
+    f32[16385] qc;        // cos(2 pi j / 65536), j = 0..16384
+    f32[256] cs;
+    f32[256] sn;
+    i32[512] rv;
+    i32[1023] rlo;
+    i32[1023] rhi;
+    f32[30] fb;
+
+    // ---- convolution
+    f32[512] wre;
+    f32[512] wim;
+    f32[98688] flr;
+    f32[98688] fli;
+    f32[98688] frr;
+    f32[98688] fri;
+    f32[131584] kr;
+    f32[131584] ki;
+    f32[257] alr;
+    f32[257] ali;
+    f32[257] arr;
+    f32[257] ari;
+    f32[257] blr;
+    f32[257] bli;
+    f32[257] brr;
+    f32[257] bri;
+    f32[256] ynl;
+    f32[256] ynr;
+    f32[4096] zl;         // convolution output by fast index, 2048 per engine
+    f32[4096] zq;
+    f32[2048] kp;         // fast position of each output time, 1024 per engine
+    i32 kw = 0;
+    f32[512] cl;          // block being filled, 256 per engine
+    f32[512] cr;
+    f32[512] pl;          // previous block
+    f32[512] pr;
+
+    // ---- engines (two slots)
+    i32[2] eon;
+    i32[2] em;
+    i32[2] ep;
+    i32[2] eb;
+    i32[2] eh;
+    i32[2] ek;
+    i32[2] efill;
+    i32[2] ekc;
+    i32[2] efp;           // kernel crossfade progress (fast samples), -1: none
+    i32[2] elw;           // live blocks run
+    f32[2] etr;           // next fast sample's time, relative to now
+    f32[2] estep;
+    // history (the engine's first P blocks, filled in the background)
+    i32[2] hq;
+    i32[2] hfill;
+    i32[2] hdone;
+    i32[2] hsince;
+    f32[2] ht;
+    f32[2] hrho;
+    f32[512] hnl;
+    f32[512] hnr;
+    f32[512] hbl;
+    f32[512] hbr;
+    i32 eng = -1;
+    i32 nxt = -1;
+    i32 xf = 0;           // engine crossfade progress, samples
+    i32 since = 512;
+
+    // ---- the kernel job
+    f32[32768] wkr;
+    f32[32768] wki;
+    f32[1023] cdb;
+    f64[1023] cpr;        // the curve's unit phasors (64-bit: the phase slope past harmonic 1023 is extrapolated)
+    f64[1023] cpi;
+    f64[1024] zr64;       // the frame's FFT (64-bit)
+    f64[1024] zi64;
+    f64[512] twc;
+    f64[512] tws;
+    f32[1023] sdb;
+    f32[1024] csum;
+    f32[1023] ddb;
+    i32 jst = 0;
+    i32 jpos = 0;
+    i32 jpurp = 0;
+    i32 jbank = 0;
+    i32 jm = 0;
+    i32 jsil = 0;
+    f32 jcr = 0.0;
+    f32 jpk = 0.0;
+    f32 jmax = 0.0;
+    f32 jmin = 0.0;
+    f32 jsl = 0.0;
+    f64 jgd = 0.0;
+    f32 jhn = 0.0;
+    // parameters the job was started with
+    f32 bpos = -1.0;
+    f32 bdep = 0.0;
+    f32 bres = 0.0;
+    i32 binv = 0;
+    i32 bph = 0;
+    i32 jmp = 0;          // 1: the minimum-phase pass (65536-point grid) is under way
+    f64 jon = 0.0;        // Table phase: where the frame's impulse response starts, in points
+    f32 bv0 = -1.0;
+    f32 bv1 = -1.0;
+    i32 blast = 0;
+    i32 hasbuilt = 0;
+    i32 ps0 = 0;          // the job's steps: a and b blended by pw (pick); pfb 1: a fallback step; pnone 1: none read
+    i32 ps1 = 0;
+    f32 pw = 0.0;
+    i32 pfb = 0;
+    i32 pnone = 0;
+    i32 bvc = 0;          // vcnt when the job started
+    // the last minimum-phase H on the 65536-point grid (bins 0..32767): it doesn't depend on M, so a handover to
+    // another octave with nothing else changed takes its bins from here instead of computing it again
+    f32[32768] hgr;
+    f32[32768] hgi;
+    i32 hcv = 0;
+    // the resumable FFT (on wkr, wki)
+    i32 fn = 0;
+    i32 fbits = 0;
+    f32 fsg = 0.0;
+    i32 fst = 0;
+    i32 fi = 0;
+    i32 flen = 0;
+
+    // ---- level, display
+    f32 lgf = 0.0;
+    f32 pin = 0.000000001;
+    f32 pout = 0.000000001;
+    f32 dsl = 0.0;
+    i32 dsil = 1;
+    f32[30] dcode;
+    i32 dband = 0;
+    f32 srinit = 0.0;
+    i32 ini = 0;
+    i32 magic = 0;
+
+    f32 bound(f32 v, f32 lo, f32 hi)
+    {
+        return fmax(lo, fmin(hi, v));
+    }
+
+    // exact tanh soft limit above -6 dBFS
+    f32 safety(f32 v)
+    {
+        f32 a = fabs(v);
+        if (a <= 0.5)
+        {
+            return v;
+        }
+        f32 e = exp(2.0 * fmin((a - 0.5) * 2.0, 10.0));
+        f32 r = 0.5 + 0.5 * (e - 1.0) / (e + 1.0);
+        if (v < 0.0)
+        {
+            return 0.0 - r;
+        }
+        return r;
+    }
+
+    f32 bessel0(f32 x)
+    {
+        f32 s = 1.0;
+        f32 t = 1.0;
+        f32 q = x * x * 0.25;
+        i32 k = 1;
+        while (k < 40)
+        {
+            t = t * q / cast(k * k, f32);
+            s = s + t;
+            k = k + 1;
+        }
+        return s;
+    }
+
+    // windowed-sinc table (ref.py _sinc_table): 513 rows of taps; row r for fraction r / 512
+    void sinctab(i32 taps, f32 beta, f32 cut, i32 which)
+    {
+        i32 half = taps / 2;
+        i32 u = 0;
+        while (u <= taps)
+        {
+            f32 z = 2.0 * cast(u, f32) / cast(taps, f32) - 1.0;
+            kwin[u] = bessel0(beta * sqrt(fmax(0.0, 1.0 - z * z))) / bessel0(beta);
+            u = u + 1;
+        }
+        i32 r = 0;
+        while (r <= 512)
+        {
+            f32 a = cast(r, f32) / 512.0;
+            f32 sum = 0.0;
+            i32 j = 0;
+            while (j < taps)
+            {
+                f32 d = cast(j - (half - 1), f32) - a;
+                f32 uu = d + cast(half, f32);
+                i32 u0 = cast(floor(uu), i32);
+                if (u0 > taps - 1)
+                {
+                    u0 = taps - 1;
+                }
+                if (u0 < 0)
+                {
+                    u0 = 0;
+                }
+                f32 fu = uu - cast(u0, f32);
+                f32 win = kwin[u0] + (kwin[u0 + 1] - kwin[u0]) * fu;
+                f32 xx = cut * d;
+                f32 s = 1.0;
+                if (fabs(xx) > 0.0000001)
+                {
+                    s = sin(3.141592653589793 * xx) / (3.141592653589793 * xx);
+                }
+                f32 val = cut * s * win;
+                if (which == 0)
+                {
+                    sinin[r * 24 + j] = val;
+                }
+                else
+                {
+                    sinout[r * 16 + j] = val;
+                }
+                sum = sum + val;
+                j = j + 1;
+            }
+            j = 0;
+            while (j < taps)
+            {
+                if (which == 0)
+                {
+                    sinin[r * 24 + j] = sinin[r * 24 + j] / sum;
+                }
+                else
+                {
+                    sinout[r * 16 + j] = sinout[r * 16 + j] / sum;
+                }
+                j = j + 1;
+            }
+            r = r + 1;
+        }
+    }
+
+    // the input at time t (samples, relative to now; t <= -12) -> il, ir
+    void rin(f32 t)
+    {
+        f32 ft = floor(t);
+        f32 a = (t - ft) * 512.0;
+        i32 r = cast(floor(a), i32);
+        if (r > 511)
+        {
+            r = 511;
+        }
+        f32 f = a - cast(r, f32);
+        i32 idx = xw + cast(ft, i32) - 11;
+        while (idx < 0)
+        {
+            idx = idx + 98304;
+        }
+        il = 0.0;
+        ir = 0.0;
+        i32 b0 = r * 24;
+        i32 j = 0;
+        while (j < 24)
+        {
+            f32 tap = sinin[b0 + j] + f * (sinin[b0 + 24 + j] - sinin[b0 + j]);
+            il = il + tap * xl[idx];
+            ir = ir + tap * xr[idx];
+            idx = idx + 1;
+            if (idx >= 98304)
+            {
+                idx = 0;
+            }
+            j = j + 1;
+        }
+    }
+
+    // engine e's convolution output at fast position pos (0..2048) -> ol, orr
+    void rout(i32 e, f32 pos)
+    {
+        f32 fp = floor(pos);
+        f32 a = (pos - fp) * 512.0;
+        i32 r = cast(floor(a), i32);
+        if (r > 511)
+        {
+            r = 511;
+        }
+        f32 f = a - cast(r, f32);
+        i32 idx = cast(fp, i32) - 7;
+        while (idx < 0)
+        {
+            idx = idx + 2048;
+        }
+        while (idx >= 2048)
+        {
+            idx = idx - 2048;
+        }
+        ol = 0.0;
+        orr = 0.0;
+        i32 b0 = r * 16;
+        i32 zb = e * 2048;
+        i32 j = 0;
+        while (j < 16)
+        {
+            f32 tap = sinout[b0 + j] + f * (sinout[b0 + 16 + j] - sinout[b0 + j]);
+            ol = ol + tap * zl[zb + idx];
+            orr = orr + tap * zq[zb + idx];
+            idx = idx + 1;
+            if (idx >= 2048)
+            {
+                idx = 0;
+            }
+            j = j + 1;
+        }
+    }
+
+    // cos and sin of 2 pi j / 65536, 0 <= j <= 32768
+    f32 qcos(i32 j)
+    {
+        if (j <= 16384)
+        {
+            return qc[j];
+        }
+        return 0.0 - qc[32768 - j];
+    }
+
+    f32 qsin(i32 j)
+    {
+        if (j <= 16384)
+        {
+            return qc[16384 - j];
+        }
+        return qc[j - 16384];
+    }
+
+    // in-place radix-2 FFT of wre, wim (512 points); sgn -1 forward, +1 inverse (unscaled)
+    void fft512(f32 sgn)
+    {
+        i32 i = 0;
+        while (i < 512)
+        {
+            i32 j = rv[i];
+            if (j > i)
+            {
+                f32 tr = wre[i];
+                f32 ti = wim[i];
+                wre[i] = wre[j];
+                wim[i] = wim[j];
+                wre[j] = tr;
+                wim[j] = ti;
+            }
+            i = i + 1;
+        }
+        i32 len = 2;
+        while (len <= 512)
+        {
+            i32 half = len / 2;
+            i32 tstep = 512 / len;
+            i32 s = 0;
+            while (s < 512)
+            {
+                i32 k = 0;
+                while (k < half)
+                {
+                    f32 c = cs[k * tstep];
+                    f32 d = sgn * sn[k * tstep];
+                    i32 a = s + k;
+                    i32 b = a + half;
+                    f32 xr2 = wre[b] * c - wim[b] * d;
+                    f32 xi2 = wre[b] * d + wim[b] * c;
+                    wre[b] = wre[a] - xr2;
+                    wim[b] = wim[a] - xi2;
+                    wre[a] = wre[a] + xr2;
+                    wim[a] = wim[a] + xi2;
+                    k = k + 1;
+                }
+                s = s + len;
+            }
+            len = len * 2;
+        }
+    }
+
+    // the resumable FFT of wkr, wki (fn points): up to budget items; returns the work done
+    i32 fftrun(i32 budget)
+    {
+        i32 done = 0;
+        if (fst == 0)
+        {
+            while (done < budget && fi < fn)
+            {
+                i32 x = fi;
+                i32 r = 0;
+                i32 b = 0;
+                while (b < fbits)
+                {
+                    r = r * 2 + x % 2;
+                    x = x / 2;
+                    b = b + 1;
+                }
+                if (r > fi)
+                {
+                    f32 tr = wkr[fi];
+                    f32 ti = wki[fi];
+                    wkr[fi] = wkr[r];
+                    wki[fi] = wki[r];
+                    wkr[r] = tr;
+                    wki[r] = ti;
+                }
+                fi = fi + 1;
+                done = done + 1;
+            }
+            if (fi >= fn)
+            {
+                fst = 1;
+                fi = 0;
+                flen = 2;
+            }
+        }
+        if (fst == 1)
+        {
+            i32 nb = fn / 2;
+            while (done < budget && fst == 1)
+            {
+                i32 half = flen / 2;
+                i32 tm = 65536 / flen;
+                i32 g = fi / half;
+                i32 kk = fi - g * half;
+                i32 a = g * flen + kk;
+                i32 b2 = a + half;
+                f32 c = qcos(kk * tm);
+                f32 d = fsg * qsin(kk * tm);
+                f32 xr2 = wkr[b2] * c - wki[b2] * d;
+                f32 xi2 = wkr[b2] * d + wki[b2] * c;
+                wkr[b2] = wkr[a] - xr2;
+                wki[b2] = wki[a] - xi2;
+                wkr[a] = wkr[a] + xr2;
+                wki[a] = wki[a] + xi2;
+                fi = fi + 1;
+                done = done + 1;
+                if (fi >= nb)
+                {
+                    fi = 0;
+                    flen = flen * 2;
+                    if (flen > fn)
+                    {
+                        fst = 2;
+                    }
+                }
+            }
+        }
+        return done;
+    }
+
+    void fftstart(i32 n, f32 sgn)
+    {
+        fn = n;
+        fsg = sgn;
+        fst = 0;
+        fi = 0;
+        fbits = 0;
+        i32 x = n;
+        while (x > 1)
+        {
+            x = x / 2;
+            fbits = fbits + 1;
+        }
+    }
+
+    i32 level(f32 f, f32 sr)
+    {
+        i32 m = 64;
+        while (m < 65536 && cast(m, f32) * f < sr)
+        {
+            m = m * 2;
+        }
+        return m;
+    }
+
+    // the cached steps for a frame at Position pos -> ps0, ps1, pw (ref.pick): both steps around it if read, otherwise
+    // (after a table change, until the scan reaches pos) the nearest read step below and above, blended by distance,
+    // or the one there is, otherwise the last read
+    void pick(f32 pos)
+    {
+        f32 fpos = pos * 127.0;
+        i32 s0 = cast(floor(fpos), i32);
+        if (s0 > 127)
+        {
+            s0 = 127;
+        }
+        i32 s1 = s0 + 1;
+        if (s1 > 127)
+        {
+            s1 = 127;
+        }
+        ps0 = s0;
+        ps1 = s1;
+        pw = fpos - cast(s0, f32);
+        pfb = 0;
+        pnone = 0;
+        if (valid[s0] < 0.5 || valid[s1] < 0.5)
+        {
+            pfb = 1;
+            // (no && in a loop condition indexes valid[]: Nitro may not short-circuit)
+            i32 lo = -1;
+            i32 k = s0;
+            while (k >= 0)
+            {
+                if (valid[k] > 0.5)
+                {
+                    lo = k;
+                    k = -1;
+                }
+                k = k - 1;
+            }
+            i32 hi = 128;
+            k = s1;
+            while (k <= 127)
+            {
+                if (valid[k] > 0.5)
+                {
+                    hi = k;
+                    k = 128;
+                }
+                k = k + 1;
+            }
+            if (lo >= 0 && hi <= 127 && hi > lo)
+            {
+                ps0 = lo;
+                ps1 = hi;
+                pw = (fpos - cast(lo, f32)) / cast(hi - lo, f32);
+            }
+            else
+            {
+                pw = 0.0;
+                if (lo >= 0)
+                {
+                    ps0 = lo;
+                }
+                else
+                {
+                    if (hi <= 127)
+                    {
+                        ps0 = hi;
+                    }
+                    else
+                    {
+                        ps0 = laststep;
+                        if (haslast == 0)
+                        {
+                            pnone = 1;
+                        }
+                    }
+                }
+                ps1 = ps0;
+            }
+        }
+    }
+
+    f32 ratio(i32 e, f32 f, f32 sr)
+    {
+        return bound(cast(em[e], f32) * f / sr, 0.9, 2.2);
+    }
+
+    // the kernel generated by the current job: g[i] (after the inverse FFT)
+    // the frame being built, point i (i >= 0, taken mod 2048): f[2n] = zr64[n], f[2n + 1] = zi64[n]
+    f64 fpt(i32 i)
+    {
+        i32 j = i;
+        while (j >= 2048)
+        {
+            j = j - 2048;
+        }
+        i32 h = j / 2;
+        if (j - h * 2 == 0)
+        {
+            return zr64[h];
+        }
+        return zi64[h];
+    }
+
+    f32 gval(i32 i)
+    {
+        i32 h = i / 2;
+        if (i - h * 2 == 0)
+        {
+            return wkr[h];
+        }
+        return wki[h];
+    }
+
+    // 64-bit maths without built-ins: Bitwig's runtime compiler rejected atan2 and atan, and no shipped device calls a
+    // built-in on an f64, so these use arithmetic only (and cast). Accurate to about one part in 10^16.
+    // sin and cos of r, |r| <= pi / 4 (Taylor to r^19)
+    f64 sinr(f64 r)
+    {
+        f64 r2 = r * r;
+        f64 t = r;
+        f64 acc = r;
+        i32 n = 1;
+        while (n < 10)
+        {
+            t = 0.0 - t * r2 / cast((2 * n) * (2 * n + 1), f64);
+            acc = acc + t;
+            n = n + 1;
+        }
+        return acc;
+    }
+
+    f64 cosr(f64 r)
+    {
+        f64 r2 = r * r;
+        f64 t = 1.0;
+        f64 acc = 1.0;
+        i32 n = 1;
+        while (n < 10)
+        {
+            t = 0.0 - t * r2 / cast((2 * n - 1) * (2 * n), f64);
+            acc = acc + t;
+            n = n + 1;
+        }
+        return acc;
+    }
+
+    // the quarter turn nearest x: x = q pi / 2 + r, |r| <= pi / 4; returns q, writes r into redq
+    i32 quarter(f64 x)
+    {
+        f64 u = x * 0.6366197723675814;
+        i32 q = cast(u, i32);
+        if (u - cast(q, f64) > 0.5)
+        {
+            q = q + 1;
+        }
+        if (u - cast(q, f64) < -0.5)
+        {
+            q = q - 1;
+        }
+        // pi / 2 in two parts, so that q * pi / 2 stays exact for large q
+        redq = (x - cast(q, f64) * 1.5707963267948966) - cast(q, f64) * 0.00000000000000006123233995736766;
+        return q;
+    }
+
+    f64 sin64(f64 x)
+    {
+        i32 q = quarter(x);
+        f64 r = redq;
+        i32 m = q - (q / 4) * 4;
+        if (m < 0)
+        {
+            m = m + 4;
+        }
+        if (m == 0)
+        {
+            return sinr(r);
+        }
+        if (m == 1)
+        {
+            return cosr(r);
+        }
+        if (m == 2)
+        {
+            return 0.0 - sinr(r);
+        }
+        return 0.0 - cosr(r);
+    }
+
+    f64 cos64(f64 x)
+    {
+        i32 q = quarter(x);
+        f64 r = redq;
+        i32 m = q - (q / 4) * 4;
+        if (m < 0)
+        {
+            m = m + 4;
+        }
+        if (m == 0)
+        {
+            return cosr(r);
+        }
+        if (m == 1)
+        {
+            return 0.0 - sinr(r);
+        }
+        if (m == 2)
+        {
+            return 0.0 - cosr(r);
+        }
+        return sinr(r);
+    }
+
+    // atan of t, |t| <= 1: atan t = pi / 6 + atan((t sqrt3 - 1) / (t + sqrt3)) above tan(pi / 12), then Taylor
+    f64 atan01(f64 t)
+    {
+        f64 base = 0.0;
+        f64 v = t;
+        if (v > 0.2679491924311227)
+        {
+            base = 0.5235987755982988;
+            v = (v * 1.7320508075688772 - 1.0) / (v + 1.7320508075688772);
+        }
+        f64 v2 = v * v;
+        f64 pw = v;
+        f64 acc = 0.0;
+        i32 n = 0;
+        while (n < 15)
+        {
+            f64 term = pw / cast(2 * n + 1, f64);
+            if (n - (n / 2) * 2 == 0)
+            {
+                acc = acc + term;
+            }
+            else
+            {
+                acc = acc - term;
+            }
+            pw = pw * v2;
+            n = n + 1;
+        }
+        return base + acc;
+    }
+
+    // the angle of x + j y, -pi..pi
+    f64 angle(f64 y, f64 x)
+    {
+        f64 ax = x;
+        if (ax < 0.0)
+        {
+            ax = 0.0 - ax;
+        }
+        f64 ay = y;
+        if (ay < 0.0)
+        {
+            ay = 0.0 - ay;
+        }
+        if (ax == 0.0 && ay == 0.0)
+        {
+            return 0.0;
+        }
+        f64 a = 0.0;
+        if (ay <= ax)
+        {
+            a = atan01(ay / ax);
+        }
+        else
+        {
+            a = 1.5707963267948966 - atan01(ax / ay);
+        }
+        if (x < 0.0)
+        {
+            a = 3.141592653589793 - a;
+        }
+        if (y < 0.0)
+        {
+            a = 0.0 - a;
+        }
+        return a;
+    }
+
+    // log2 through log (log is proven at runtime, log2 is not)
+    f32 lg2(f32 x)
+    {
+        return log(x) * 1.4426950408889634;
+    }
+
+    // in-place radix-2 FFT of zr64, zi64 (1024 points, forward), 64-bit
+    void fft64()
+    {
+        i32 i = 0;
+        while (i < 1024)
+        {
+            i32 x = i;
+            i32 r = 0;
+            i32 b = 0;
+            while (b < 10)
+            {
+                r = r * 2 + x % 2;
+                x = x / 2;
+                b = b + 1;
+            }
+            if (r > i)
+            {
+                f64 tr = zr64[i];
+                f64 ti = zi64[i];
+                zr64[i] = zr64[r];
+                zi64[i] = zi64[r];
+                zr64[r] = tr;
+                zi64[r] = ti;
+            }
+            i = i + 1;
+        }
+        i32 len = 2;
+        while (len <= 1024)
+        {
+            i32 half = len / 2;
+            i32 tstep = 1024 / len;
+            i32 s = 0;
+            while (s < 1024)
+            {
+                i32 k = 0;
+                while (k < half)
+                {
+                    f64 c = twc[k * tstep];
+                    f64 d = 0.0 - tws[k * tstep];
+                    i32 a = s + k;
+                    i32 bb = a + half;
+                    f64 xr2 = zr64[bb] * c - zi64[bb] * d;
+                    f64 xi2 = zr64[bb] * d + zi64[bb] * c;
+                    zr64[bb] = zr64[a] - xr2;
+                    zi64[bb] = zi64[a] - xi2;
+                    zr64[a] = zr64[a] + xr2;
+                    zi64[a] = zi64[a] + xi2;
+                    k = k + 1;
+                }
+                s = s + len;
+            }
+            len = len * 2;
+        }
+    }
+
+    // one chunk of the kernel job; returns its cost
+    f32 jobstep()
+    {
+        i32 n2 = jm / 2;
+        i32 tmq = 65536 / jm;
+        if (jmp == 1)
+        {
+            n2 = 32768;
+            tmq = 1;
+        }
+        if (jst == 1)
+        {
+            // the frame at Position (two cached steps blended), packed: z[n] = f[2n] + j f[2n+1]
+            // the steps chosen when the job started (pick)
+            f32 w0 = 1.0 - pw;
+            f32 w1 = pw;
+            i32 b0 = ps0 * 2048;
+            i32 b1 = ps1 * 2048;
+            i32 n = jpos;
+            while (n < jpos + 256)
+            {
+                f32 ev = w0 * cache[b0 + 2 * n] + w1 * cache[b1 + 2 * n];
+                f32 od = w0 * cache[b0 + 2 * n + 1] + w1 * cache[b1 + 2 * n + 1];
+                zr64[n] = cast(ev, f64);
+                zi64[n] = cast(od, f64);
+                jpk = fmax(jpk, fmax(fabs(ev), fabs(od)));
+                n = n + 1;
+            }
+            jpos = jpos + 256;
+            if (jpos >= 1024)
+            {
+                jpos = 0;
+                if (jpk < 0.0001 || pnone == 1)
+                {
+                    jsil = 1;
+                    jst = 6;
+                }
+                else
+                {
+                    jsil = 0;
+                    jst = 2;
+                }
+            }
+            return 512.0;
+        }
+        if (jst == 2)
+        {
+            // Table phase: where the frame's response starts (ref.onset), from its steps d[n] = f[n] - f[n - 1]: from
+            // the biggest, walk back over steps above 30% of it, then over the rise (same sign as the step after,
+            // above 1%), at most 64 points; if it stayed put, refine the peak between points (a parabola). Less half a
+            // point: a step sits between two points. f[2n] = zr64[n], f[2n + 1] = zi64[n].
+            f64 big = -1.0;
+            i32 pk = 0;
+            i32 n_2 = 0;
+            while (n_2 < 2048)
+            {
+                f64 dv = fpt(n_2 + 2048) - fpt(n_2 + 2047);
+                if (dv < 0.0)
+                {
+                    dv = 0.0 - dv;
+                }
+                if (dv > big)
+                {
+                    big = dv;
+                    pk = n_2;
+                }
+                n_2 = n_2 + 1;
+            }
+            // st counts back from pk + 2048 (so st - 1 >= 1983 stays an index for fpt)
+            i32 st = pk + 2048;
+            i32 walking = 1;
+            while (walking == 1 && pk + 2048 - st < 64)
+            {
+                f64 dw2 = fpt(st - 1) - fpt(st - 2);
+                if (dw2 < 0.0)
+                {
+                    dw2 = 0.0 - dw2;
+                }
+                if (dw2 > 0.3 * big)
+                {
+                    st = st - 1;
+                }
+                else
+                {
+                    walking = 0;
+                }
+            }
+            walking = 1;
+            while (walking == 1 && pk + 2048 - st < 64)
+            {
+                f64 da = fpt(st - 1) - fpt(st - 2);
+                f64 db2 = fpt(st) - fpt(st - 1);
+                f64 dam = da;
+                if (dam < 0.0)
+                {
+                    dam = 0.0 - dam;
+                }
+                if (dam > 0.01 * big && da * db2 > 0.0)
+                {
+                    st = st - 1;
+                }
+                else
+                {
+                    walking = 0;
+                }
+            }
+            f64 off = 0.0;
+            if (st == pk + 2048)
+            {
+                f64 pam = fpt(pk + 2047) - fpt(pk + 2046);
+                if (pam < 0.0)
+                {
+                    pam = 0.0 - pam;
+                }
+                f64 pap = fpt(pk + 2049) - fpt(pk + 2048);
+                if (pap < 0.0)
+                {
+                    pap = 0.0 - pap;
+                }
+                f64 den = pam - 2.0 * big + pap;
+                if (den < 0.0)
+                {
+                    off = 0.5 * (pam - pap) / den;
+                }
+            }
+            jon = cast(st - 2048, f64) + off - 0.5;
+            fft64();
+            jst = 3;
+            jpos = 1;
+            jmax = -1000.0;
+            jmin = 1000.0;
+            return 9216.0;
+        }
+        if (jst == 3)
+        {
+            // X_h (rfft of the frame, times 2 / 2048), the curve C_h = X_h j h: dB and unit phasor, h = 1..1023
+            i32 h = jpos;
+            while (h < jpos + 128 && h <= 1023)
+            {
+                i32 hc = 1024 - h;
+                f64 zr = zr64[h];
+                f64 zi = zi64[h];
+                f64 cr2 = zr64[hc];
+                f64 ci2 = 0.0 - zi64[hc];
+                f64 er = 0.5 * (zr + cr2);
+                f64 ei = 0.5 * (zi + ci2);
+                f64 dr2 = 0.5 * (zr - cr2);
+                f64 di2 = 0.5 * (zi - ci2);
+                // O = -j D; X = E + W O, W = exp(-2 pi j h / 2048)
+                f64 orl = di2;
+                f64 oim = 0.0 - dr2;
+                f64 wa = 6.283185307179586 * cast(h, f64) / 2048.0;
+                f64 c = cos64(wa);
+                f64 s = 0.0 - sin64(wa);
+                f64 xre = (er + c * orl - s * oim) / 1024.0;
+                f64 xim = (ei + c * oim + s * orl) / 1024.0;
+                f64 hh = cast(h, f64);
+                f64 ccr = 0.0 - xim * hh;
+                f64 cci = xre * hh;
+                f64 mq = ccr * ccr + cci * cci;
+                f64 mg = cast(sqrt(cast(mq, f32)), f64);
+                if (mg > 0.0)
+                {
+                    mg = 0.5 * (mg + mq / mg);
+                }
+                f32 db = -600.0;
+                if (mg > 0.0)
+                {
+                    db = 20.0 * log10(fmax(cast(mg, f32), 0.000000000000000000000000000001));
+                    f64 ur = ccr / mg;
+                    f64 ui = cci / mg;
+                    if (bph == 1)
+                    {
+                        // shift the response to start at time 0: times exp(2 pi j h jon / 2048)
+                        f64 ra = 6.283185307179586 * hh * jon / 2048.0;
+                        f64 rc = cos64(ra);
+                        f64 rs = sin64(ra);
+                        f64 vr = ur * rc - ui * rs;
+                        ui = ur * rs + ui * rc;
+                        ur = vr;
+                    }
+                    cpr[h - 1] = ur;
+                    cpi[h - 1] = ui;
+                }
+                else
+                {
+                    cpr[h - 1] = 1.0;
+                    cpi[h - 1] = 0.0;
+                }
+                cdb[h - 1] = db;
+                jmax = fmax(jmax, db);
+                jmin = fmin(jmin, db);
+                h = h + 1;
+            }
+            jpos = h;
+            if (jpos > 1023)
+            {
+                jst = 4;
+                jpos = 0;
+                csum[0] = 0.0;
+            }
+            return 512.0;
+        }
+        if (jst == 4)
+        {
+            // floor, Invert, Depth; running sum for Resonance
+            f32 mn = fmax(jmin - jmax, -110.0);
+            i32 i = jpos;
+            while (i < jpos + 256 && i < 1023)
+            {
+                f32 d = fmax(cdb[i] - jmax, -110.0);
+                f32 t = d;
+                if (binv == 1)
+                {
+                    t = mn - d;
+                }
+                t = bdep * t;
+                sdb[i] = t;
+                csum[i + 1] = csum[i] + t;
+                i = i + 1;
+            }
+            jpos = i;
+            if (jpos >= 1023)
+            {
+                jst = 5;
+                jpos = 0;
+            }
+            return 256.0;
+        }
+        if (jst == 5)
+        {
+            // Resonance: contrast against the mean over +-0.75 octave; floor and ceiling
+            i32 i_2 = jpos;
+            while (i_2 < jpos + 256 && i_2 < 1023)
+            {
+                f32 t_2 = sdb[i_2];
+                if (bres > 0.0)
+                {
+                    i32 lo = rlo[i_2];
+                    i32 hi = rhi[i_2];
+                    f32 mean = (csum[hi] - csum[lo]) / cast(hi - lo, f32);
+                    t_2 = t_2 + 2.0 * bres * (t_2 - mean);
+                }
+                sdb[i_2] = bound(t_2, -96.0, 24.0);
+                i_2 = i_2 + 1;
+            }
+            jpos = i_2;
+            if (jpos >= 1023)
+            {
+                // past harmonic 1023: the last 32 harmonics' slope (falling only) and mean phase step
+                f32 sx = 0.0;
+                f32 sy = 0.0;
+                i32 k = 992;
+                while (k <= 1023)
+                {
+                    sx = sx + lg2(cast(k, f32));
+                    sy = sy + sdb[k - 1];
+                    k = k + 1;
+                }
+                sx = sx / 32.0;
+                sy = sy / 32.0;
+                f32 sxy = 0.0;
+                f32 sxx = 0.0;
+                f64 gd = 0.0;
+                k = 992;
+                while (k <= 1023)
+                {
+                    f32 dx = lg2(cast(k, f32)) - sx;
+                    sxy = sxy + dx * (sdb[k - 1] - sy);
+                    sxx = sxx + dx * dx;
+                    if (k > 992)
+                    {
+                        f64 ar = cpr[k - 1] * cpr[k - 2] + cpi[k - 1] * cpi[k - 2];
+                        f64 ai = cpi[k - 1] * cpr[k - 2] - cpr[k - 1] * cpi[k - 2];
+                        gd = gd + angle(ai, ar);
+                    }
+                    k = k + 1;
+                }
+                jsl = fmin(sxy / sxx, 0.0);
+                jgd = gd / 31.0;
+                jst = 6;
+                if (bph == 0)
+                {
+                    jst = 11;
+                }
+                jpos = 0;
+            }
+            return 256.0;
+        }
+        if (jst == 6)
+        {
+            // H_k, k = 0..M/2 - 1, into wkr, wki
+            i32 lim = n2 - 1;
+            if (lim > 1023)
+            {
+                lim = 1023;
+            }
+            i32 k_2 = jpos;
+            while (k_2 < jpos + 64 && k_2 < n2)
+            {
+                f32 hr = 1.0;
+                f32 hi_2 = 0.0;
+                if (jsil == 0)
+                {
+                    if (k_2 == 0)
+                    {
+                        hr = exp(sdb[0] * 0.11512925464970229);
+                    }
+                    else
+                    {
+                        if (k_2 <= lim)
+                        {
+                            f32 am = exp(sdb[k_2 - 1] * 0.11512925464970229);
+                            hr = am * cast(cpr[k_2 - 1], f32);
+                            hi_2 = am * cast(cpi[k_2 - 1], f32);
+                        }
+                        else
+                        {
+                            f32 kf = cast(k_2, f32);
+                            f32 e = fmax(sdb[1022] + jsl * lg2(kf / 1023.0), -96.0);
+                            f32 am_2 = exp(e * 0.11512925464970229);
+                            f64 ang = jgd * cast(k_2 - 1023, f64);
+                            f64 c_2 = cos64(ang);
+                            f64 s_2 = sin64(ang);
+                            hr = am_2 * cast(cpr[1022] * c_2 - cpi[1022] * s_2, f32);
+                            hi_2 = am_2 * cast(cpr[1022] * s_2 + cpi[1022] * c_2, f32);
+                        }
+                    }
+                }
+                wkr[k_2] = hr;
+                wki[k_2] = hi_2;
+                k_2 = k_2 + 1;
+            }
+            jpos = k_2;
+            if (jpos >= n2)
+            {
+                // the Nyquist bin continues the last one (its magnitude, real): a zero there would ripple every
+                // frequency between the harmonics
+                jhn = 1.0;
+                if (jsil == 0)
+                {
+                    jhn = sqrt(wkr[n2 - 1] * wkr[n2 - 1] + wki[n2 - 1] * wki[n2 - 1]);
+                    if (wkr[n2 - 1] < 0.0)
+                    {
+                        jhn = 0.0 - jhn;
+                    }
+                }
+                jst = 7;
+                jpos = 0;
+            }
+            return 512.0;
+        }
+        if (jst == 7)
+        {
+            // pack for the inverse real FFT through an M/2-point complex one:
+            // Z_k = (H_k + conj H_{M/2-k}) / 2 + j exp(2 pi j k / M) (H_k - conj H_{M/2-k}) / 2
+            i32 tm = tmq;
+            i32 k_3 = jpos;
+            while (k_3 < jpos + 128 && k_3 <= n2 / 2)
+            {
+                i32 kc = n2 - k_3;
+                f32 ar_2 = wkr[k_3];
+                f32 ai_2 = wki[k_3];
+                f32 br = jhn;
+                f32 bi = 0.0;
+                if (k_3 > 0)
+                {
+                    br = wkr[kc];
+                    bi = wki[kc];
+                }
+                // Z_k from (H_k, H_kc)
+                f32 sr2 = 0.5 * (ar_2 + br);
+                f32 si2 = 0.5 * (ai_2 - bi);
+                f32 dr2_2 = 0.5 * (ar_2 - br);
+                f32 di2_2 = 0.5 * (ai_2 + bi);
+                f32 c_3 = qcos(k_3 * tm);
+                f32 s_3 = qsin(k_3 * tm);
+                f32 zr_2 = sr2 - (c_3 * di2_2 + s_3 * dr2_2);
+                f32 zi_2 = si2 + (c_3 * dr2_2 - s_3 * di2_2);
+                if (k_3 > 0 && kc != k_3)
+                {
+                    // Z_kc from (H_kc, H_k)
+                    f32 sr3 = 0.5 * (br + ar_2);
+                    f32 si3 = 0.5 * (bi - ai_2);
+                    f32 dr3 = 0.5 * (br - ar_2);
+                    f32 di3 = 0.5 * (bi + ai_2);
+                    f32 c3 = qcos(kc * tm);
+                    f32 s3 = qsin(kc * tm);
+                    wkr[kc] = sr3 - (c3 * di3 + s3 * dr3);
+                    wki[kc] = si3 + (c3 * dr3 - s3 * di3);
+                }
+                wkr[k_3] = zr_2;
+                wki[k_3] = zi_2;
+                k_3 = k_3 + 1;
+            }
+            jpos = k_3;
+            if (jpos > n2 / 2)
+            {
+                fftstart(n2, 1.0);
+                jst = 8;
+                jpos = 0;
+            }
+            return 512.0;
+        }
+        if (jst == 8)
+        {
+            i32 used = fftrun(1024);
+            if (fst == 2)
+            {
+                jst = 9;
+                if (jmp == 1)
+                {
+                    jst = 12;
+                }
+                jpos = 0;
+            }
+            return cast(used, f32);
+        }
+        if (jst == 9)
+        {
+            // two partitions per 512-point FFT (left real, right imaginary), scaled by 1 / (M/2 * 512)
+            i32 np = jm / 256;
+            if (np < 1)
+            {
+                np = 1;
+            }
+            i32 p = jpos;
+            i32 q = p + 1;
+            i32 i_3 = 0;
+            while (i_3 < 256)
+            {
+                f32 a_2 = 0.0;
+                f32 b = 0.0;
+                i32 ia = p * 256 + i_3;
+                if (ia < jm)
+                {
+                    a_2 = gval(ia);
+                }
+                if (q < np)
+                {
+                    b = gval(q * 256 + i_3);
+                }
+                wre[i_3] = a_2;
+                wim[i_3] = b;
+                wre[256 + i_3] = 0.0;
+                wim[256 + i_3] = 0.0;
+                i_3 = i_3 + 1;
+            }
+            fft512(-1.0);
+            f32 sc = 1.0 / (cast(n2, f32) * 512.0);
+            i32 bp = jbank * 65792 + p * 257;
+            i32 bq = bp + 257;
+            i32 k_4 = 0;
+            while (k_4 < 257)
+            {
+                i32 kc_2 = 512 - k_4;
+                if (kc_2 >= 512)
+                {
+                    kc_2 = 0;
+                }
+                f32 ar_3 = wre[k_4];
+                f32 ai_3 = wim[k_4];
+                f32 br_2 = wre[kc_2];
+                f32 bi_2 = 0.0 - wim[kc_2];
+                kr[bp + k_4] = 0.5 * (ar_3 + br_2) * sc;
+                ki[bp + k_4] = 0.5 * (ai_3 + bi_2) * sc;
+                if (q < np)
+                {
+                    kr[bq + k_4] = 0.5 * (ai_3 - bi_2) * sc;
+                    ki[bq + k_4] = 0.5 * (br_2 - ar_3) * sc;
+                }
+                k_4 = k_4 + 1;
+            }
+            jpos = jpos + 2;
+            if (jpos >= np)
+            {
+                jst = 20;
+            }
+            return 3300.0;
+        }
+        if (jst == 11)
+        {
+            // Minimum phase, on the 65536-point grid whatever M is (so every M gets the same phases): the log
+            // magnitude of the extended curve, bins 0..32767 (the Nyquist bin continues bin 32767)
+            i32 k_5 = jpos;
+            while (k_5 < jpos + 256 && k_5 < 32768)
+            {
+                f32 e_2 = sdb[0];
+                if (k_5 >= 1)
+                {
+                    if (k_5 <= 1023)
+                    {
+                        e_2 = sdb[k_5 - 1];
+                    }
+                    else
+                    {
+                        e_2 = fmax(sdb[1022] + jsl * lg2(cast(k_5, f32) / 1023.0), -96.0);
+                    }
+                }
+                wkr[k_5] = e_2 * 0.11512925464970229;
+                wki[k_5] = 0.0;
+                k_5 = k_5 + 1;
+            }
+            jpos = k_5;
+            if (jpos >= 32768)
+            {
+                jhn = wkr[32767];
+                jmp = 1;
+                jst = 7;
+                jpos = 0;
+            }
+            return 768.0;
+        }
+        if (jst == 12)
+        {
+            // the cepstrum c = gval / 32768, folded onto n > 0 (c'0 = c0, c'n = 2 cn below 32768, c'32768 = c32768,
+            // 0 above), in place: wkr[n] = c'[2n], wki[n] = c'[2n + 1]
+            i32 n_3 = jpos;
+            while (n_3 < jpos + 512 && n_3 < 32768)
+            {
+                f32 fw0 = 2.0;
+                f32 fw1 = 2.0;
+                if (n_3 == 0)
+                {
+                    fw0 = 1.0;
+                }
+                if (n_3 == 16384)
+                {
+                    fw0 = 1.0;
+                }
+                if (n_3 > 16384)
+                {
+                    fw0 = 0.0;
+                }
+                if (n_3 >= 16384)
+                {
+                    fw1 = 0.0;
+                }
+                wkr[n_3] = wkr[n_3] * fw0 / 32768.0;
+                wki[n_3] = wki[n_3] * fw1 / 32768.0;
+                n_3 = n_3 + 1;
+            }
+            jpos = n_3;
+            if (jpos >= 32768)
+            {
+                fftstart(32768, -1.0);
+                jst = 13;
+                jpos = 0;
+            }
+            return 512.0;
+        }
+        if (jst == 13)
+        {
+            i32 used_2 = fftrun(1024);
+            if (fst == 2)
+            {
+                jst = 14;
+                jpos = 0;
+            }
+            return cast(used_2, f32);
+        }
+        if (jst == 14)
+        {
+            // unpack the real FFT: P_k = E_k + W^k O_k, P_kc = conj(E_k - W^k O_k), kc = 32768 - k, W = exp(-2 pi j /
+            // 65536); then H = exp(P) (magnitude exp(Re P), phase Im P)
+            i32 k_6 = jpos;
+            while (k_6 < jpos + 128 && k_6 <= 16384)
+            {
+                if (k_6 == 0)
+                {
+                    f32 p0 = wkr[0] + wki[0];
+                    wkr[0] = exp(p0);
+                    wki[0] = 0.0;
+                    hgr[0] = wkr[0];
+                    hgi[0] = 0.0;
+                }
+                else
+                {
+                    i32 kc_3 = 32768 - k_6;
+                    f32 zar = wkr[k_6];
+                    f32 zai = wki[k_6];
+                    f32 zbr = wkr[kc_3];
+                    f32 zbi = wki[kc_3];
+                    f32 eer = 0.5 * (zar + zbr);
+                    f32 eei = 0.5 * (zai - zbi);
+                    f32 oor = 0.5 * (zai + zbi);
+                    f32 ooi = 0.5 * (zbr - zar);
+                    f32 wc = qcos(k_6);
+                    f32 ws = qsin(k_6);
+                    f32 wor = wc * oor + ws * ooi;
+                    f32 woi = wc * ooi - ws * oor;
+                    f32 pr1 = eer + wor;
+                    f32 pi1 = eei + woi;
+                    f32 pr2 = eer - wor;
+                    f32 pi2 = 0.0 - (eei - woi);
+                    f32 m1 = exp(pr1);
+                    wkr[k_6] = m1 * cos(pi1);
+                    wki[k_6] = m1 * sin(pi1);
+                    hgr[k_6] = wkr[k_6];
+                    hgi[k_6] = wki[k_6];
+                    if (kc_3 != k_6)
+                    {
+                        f32 m2 = exp(pr2);
+                        wkr[kc_3] = m2 * cos(pi2);
+                        wki[kc_3] = m2 * sin(pi2);
+                        hgr[kc_3] = wkr[kc_3];
+                        hgi[kc_3] = wki[kc_3];
+                    }
+                }
+                k_6 = k_6 + 1;
+            }
+            jpos = k_6;
+            if (jpos > 16384)
+            {
+                // back to the kernel at size M: its bins are wkr, wki[0 .. M/2 - 1]; the Nyquist bin continues the
+                // last one
+                hcv = 1;
+                jmp = 0;
+                i32 nk = jm / 2;
+                jhn = sqrt(wkr[nk - 1] * wkr[nk - 1] + wki[nk - 1] * wki[nk - 1]);
+                if (wkr[nk - 1] < 0.0)
+                {
+                    jhn = 0.0 - jhn;
+                }
+                jst = 7;
+                jpos = 0;
+            }
+            return 1024.0;
+        }
+        if (jst == 15)
+        {
+            // a handover with nothing else changed: the kernel's bins from the stored minimum-phase grid
+            i32 nk2 = jm / 2;
+            i32 k_7 = jpos;
+            while (k_7 < jpos + 1024 && k_7 < nk2)
+            {
+                wkr[k_7] = hgr[k_7];
+                wki[k_7] = hgi[k_7];
+                k_7 = k_7 + 1;
+            }
+            jpos = k_7;
+            if (jpos >= nk2)
+            {
+                jmp = 0;
+                jhn = sqrt(wkr[nk2 - 1] * wkr[nk2 - 1] + wki[nk2 - 1] * wki[nk2 - 1]);
+                if (wkr[nk2 - 1] < 0.0)
+                {
+                    jhn = 0.0 - jhn;
+                }
+                jst = 7;
+                jpos = 0;
+            }
+            return 512.0;
+        }
+        return 1.0;
+    }
+
+    // one 256-sample block of engine e: history in, partitions multiplied, out
+    void block(i32 e)
+    {
+        i32 np = ep[e];
+        i32 h = eh[e] - 1;
+        if (h < 0)
+        {
+            h = np - 1;
+        }
+        eh[e] = h;
+        i32 o = e * 256;
+        i32 i = 0;
+        while (i < 256)
+        {
+            wre[i] = pl[o + i];
+            wim[i] = pr[o + i];
+            wre[256 + i] = cl[o + i];
+            wim[256 + i] = cr[o + i];
+            pl[o + i] = cl[o + i];
+            pr[o + i] = cr[o + i];
+            i = i + 1;
+        }
+        fft512(-1.0);
+        i32 base = (eb[e] + h) * 257;
+        i32 k = 0;
+        while (k < 257)
+        {
+            i32 kc = 512 - k;
+            if (kc >= 512)
+            {
+                kc = 0;
+            }
+            f32 ar = wre[k];
+            f32 ai = wim[k];
+            f32 br = wre[kc];
+            f32 bi = 0.0 - wim[kc];
+            flr[base + k] = 0.5 * (ar + br);
+            fli[base + k] = 0.5 * (ai + bi);
+            frr[base + k] = 0.5 * (ai - bi);
+            fri[base + k] = 0.5 * (br - ar);
+            alr[k] = 0.0;
+            ali[k] = 0.0;
+            arr[k] = 0.0;
+            ari[k] = 0.0;
+            blr[k] = 0.0;
+            bli[k] = 0.0;
+            brr[k] = 0.0;
+            bri[k] = 0.0;
+            k = k + 1;
+        }
+        i32 fading = 0;
+        if (efp[e] >= 0)
+        {
+            fading = 1;
+        }
+        i32 kn = ekc[e] * 65792;
+        i32 ko = (1 - ekc[e]) * 65792;
+        i32 p = 0;
+        while (p < np)
+        {
+            i32 slot = h + p;
+            if (slot >= np)
+            {
+                slot = slot - np;
+            }
+            i32 xb = (eb[e] + slot) * 257;
+            i32 kb = kn + p * 257;
+            k = 0;
+            while (k < 257)
+            {
+                f32 hr = kr[kb + k];
+                f32 hi = ki[kb + k];
+                f32 a1 = flr[xb + k];
+                f32 b1 = fli[xb + k];
+                f32 a2 = frr[xb + k];
+                f32 b2 = fri[xb + k];
+                alr[k] = alr[k] + a1 * hr - b1 * hi;
+                ali[k] = ali[k] + a1 * hi + b1 * hr;
+                arr[k] = arr[k] + a2 * hr - b2 * hi;
+                ari[k] = ari[k] + a2 * hi + b2 * hr;
+                k = k + 1;
+            }
+            if (fading == 1)
+            {
+                kb = ko + p * 257;
+                k = 0;
+                while (k < 257)
+                {
+                    f32 hr2 = kr[kb + k];
+                    f32 hi2 = ki[kb + k];
+                    f32 c1 = flr[xb + k];
+                    f32 d1 = fli[xb + k];
+                    f32 c2 = frr[xb + k];
+                    f32 d2 = fri[xb + k];
+                    blr[k] = blr[k] + c1 * hr2 - d1 * hi2;
+                    bli[k] = bli[k] + c1 * hi2 + d1 * hr2;
+                    brr[k] = brr[k] + c2 * hr2 - d2 * hi2;
+                    bri[k] = bri[k] + c2 * hi2 + d2 * hr2;
+                    k = k + 1;
+                }
+            }
+            p = p + 1;
+        }
+        // new kernel: Z = YL + j YR on 0..256 and its mirror, inverse FFT
+        k = 0;
+        while (k < 257)
+        {
+            wre[k] = alr[k] - ari[k];
+            wim[k] = ali[k] + arr[k];
+            if (k > 0 && k < 256)
+            {
+                wre[512 - k] = alr[k] + ari[k];
+                wim[512 - k] = arr[k] - ali[k];
+            }
+            k = k + 1;
+        }
+        fft512(1.0);
+        i = 0;
+        while (i < 256)
+        {
+            ynl[i] = wre[256 + i];
+            ynr[i] = wim[256 + i];
+            i = i + 1;
+        }
+        i32 kb0 = ek[e] - 256;
+        if (kb0 < 0)
+        {
+            kb0 = kb0 + 2048;
+        }
+        i32 zb = e * 2048;
+        if (fading == 1)
+        {
+            k = 0;
+            while (k < 257)
+            {
+                wre[k] = blr[k] - bri[k];
+                wim[k] = bli[k] + brr[k];
+                if (k > 0 && k < 256)
+                {
+                    wre[512 - k] = blr[k] + bri[k];
+                    wim[512 - k] = brr[k] - bli[k];
+                }
+                k = k + 1;
+            }
+            fft512(1.0);
+            i32 fp = efp[e];
+            i = 0;
+            while (i < 256)
+            {
+                f32 w = bound(cast(fp + i, f32) / 512.0, 0.0, 1.0);
+                i32 zi2 = kb0 + i;
+                if (zi2 >= 2048)
+                {
+                    zi2 = zi2 - 2048;
+                }
+                zl[zb + zi2] = wre[256 + i] + w * (ynl[i] - wre[256 + i]);
+                zq[zb + zi2] = wim[256 + i] + w * (ynr[i] - wim[256 + i]);
+                i = i + 1;
+            }
+            if (fp + 256 >= 512)
+            {
+                efp[e] = -1;
+            }
+            else
+            {
+                efp[e] = fp + 256;
+            }
+        }
+        else
+        {
+            i = 0;
+            while (i < 256)
+            {
+                i32 zi3 = kb0 + i;
+                if (zi3 >= 2048)
+                {
+                    zi3 = zi3 - 2048;
+                }
+                zl[zb + zi3] = ynl[i];
+                zq[zb + zi3] = ynr[i];
+                i = i + 1;
+            }
+        }
+        efill[e] = 0;
+        if (elw[e] < 100000)
+        {
+            elw[e] = elw[e] + 1;
+        }
+    }
+
+    // generate engine e's fast samples up to now - 12, recording each output time's fast position
+    void advance(i32 e, f32 f, f32 sr)
+    {
+        f32 step = 1.0 / ratio(e, f, sr);
+        i32 kb = e * 1024;
+        i32 o = e * 256;
+        while (etr[e] <= -12.0)
+        {
+            f32 t = etr[e];
+            rin(t);
+            cl[o + efill[e]] = il;
+            cr[o + efill[e]] = ir;
+            f32 sp = estep[e];
+            f32 tp = t - sp;
+            f32 tau = floor(tp) + 1.0;
+            while (tau <= t)
+            {
+                f32 pos = cast(ek[e] - 1, f32) + (tau - tp) / sp;
+                if (pos < 0.0)
+                {
+                    pos = pos + 2048.0;
+                }
+                i32 ix = kw + cast(tau, i32);
+                while (ix < 0)
+                {
+                    ix = ix + 1024;
+                }
+                kp[kb + ix] = pos;
+                tau = tau + 1.0;
+            }
+            efill[e] = efill[e] + 1;
+            i32 kn = ek[e] + 1;
+            if (kn >= 2048)
+            {
+                kn = 0;
+            }
+            ek[e] = kn;
+            etr[e] = t + step;
+            estep[e] = step;
+            if (efill[e] == 256)
+            {
+                block(e);
+            }
+        }
+    }
+
+    // engine e's history: block -1 (the first block's previous), then blocks -2.. -P into the convolution's history,
+    // newest first, 64 fast samples per call; a block the live engine has already replaced is not needed
+    void history(i32 e)
+    {
+        i32 o = e * 256;
+        f32 sp = 1.0 / hrho[e];
+        i32 q = hq[e];
+        i32 n = 0;
+        while (n < 64 && hdone[e] == 0)
+        {
+            i32 i = hfill[e];
+            f32 k = cast(i - (q + 1) * 256, f32);
+            rin(ht[e] + k * sp);
+            if (q == 0)
+            {
+                pl[o + i] = il;
+                pr[o + i] = ir;
+                hnl[o + i] = il;
+                hnr[o + i] = ir;
+            }
+            else
+            {
+                hbl[o + i] = il;
+                hbr[o + i] = ir;
+            }
+            i = i + 1;
+            n = n + 1;
+            if (i >= 256)
+            {
+                i = 0;
+                if (q >= 1 && q <= ep[e] - elw[e])
+                {
+                    // block -q: FFT of [block -(q+1), block -q], into slot q - 1
+                    i32 j = 0;
+                    while (j < 256)
+                    {
+                        wre[j] = hbl[o + j];
+                        wim[j] = hbr[o + j];
+                        wre[256 + j] = hnl[o + j];
+                        wim[256 + j] = hnr[o + j];
+                        hnl[o + j] = hbl[o + j];
+                        hnr[o + j] = hbr[o + j];
+                        j = j + 1;
+                    }
+                    fft512(-1.0);
+                    i32 base = (eb[e] + q - 1) * 257;
+                    i32 k2 = 0;
+                    while (k2 < 257)
+                    {
+                        i32 kc = 512 - k2;
+                        if (kc >= 512)
+                        {
+                            kc = 0;
+                        }
+                        f32 ar = wre[k2];
+                        f32 ai = wim[k2];
+                        f32 br = wre[kc];
+                        f32 bi = 0.0 - wim[kc];
+                        flr[base + k2] = 0.5 * (ar + br);
+                        fli[base + k2] = 0.5 * (ai + bi);
+                        frr[base + k2] = 0.5 * (ai - bi);
+                        fri[base + k2] = 0.5 * (br - ar);
+                        k2 = k2 + 1;
+                    }
+                }
+                q = q + 1;
+                if (q > ep[e] - elw[e])
+                {
+                    hdone[e] = 1;
+                }
+            }
+            hfill[e] = i;
+        }
+        hq[e] = q;
+    }
+
+    // start an engine at the job's level with the job's kernel; returns its slot
+    i32 newengine(f32 f, f32 sr)
+    {
+        i32 e = 0;
+        if (eng == 0)
+        {
+            e = 1;
+        }
+        eon[e] = 1;
+        em[e] = jm;
+        ep[e] = jm / 256;
+        if (ep[e] < 1)
+        {
+            ep[e] = 1;
+        }
+        // history partitions: at the other end of the 384 from the engine playing. A fast sweep can jump several
+        // octaves, so the two engines' levels may share a parity; at most one of them is 65536 (256 partitions),
+        // the other at most 128, so they always fit side by side
+        eb[e] = 0;
+        if (eng >= 0)
+        {
+            if (eb[eng] == 0)
+            {
+                eb[e] = 384 - ep[e];
+            }
+        }
+        eh[e] = 0;
+        ek[e] = 0;
+        efill[e] = 0;
+        ekc[e] = jbank;
+        efp[e] = -1;
+        elw[e] = 0;
+        etr[e] = -12.0;
+        f32 rho = ratio(e, f, sr);
+        estep[e] = 1.0 / rho;
+        hq[e] = 0;
+        hfill[e] = 0;
+        hdone[e] = 0;
+        hsince[e] = 0;
+        ht[e] = -12.0;
+        hrho[e] = rho;
+        return e;
+    }
+
+    // the filter's dB at harmonic position h (display)
+    f32 dbat(f32 h)
+    {
+        if (dsil == 1)
+        {
+            return 0.0;
+        }
+        if (h <= 1.0)
+        {
+            return ddb[0];
+        }
+        if (h < 1023.0)
+        {
+            i32 i = cast(floor(h), i32);
+            f32 a = h - cast(i, f32);
+            return ddb[i - 1] + a * (ddb[i] - ddb[i - 1]);
+        }
+        return fmax(ddb[1022] + dsl * lg2(h / 1023.0), -96.0);
+    }
+
+    void showjob()
+    {
+        dsil = jsil;
+        dsl = jsl;
+        i32 i = 0;
+        while (i < 1023)
+        {
+            ddb[i] = sdb[i];
+            i = i + 1;
+        }
+    }
+
+    reset
+    {
+        magic = 0;
+    }
+
+    process
+    {
+        f32 sr = EC.samplerate;
+        f32 lfin = bound(freq - 2.995732273553991, 0.0, 6.907755278982137);   // ports are read once (patchbay-mods docs)
+        if (magic != 714 || sr != srinit)
+        {
+            magic = 714;
+            srinit = sr;
+            ini = 1;
+            sinctab(24, 8.0, 0.88, 0);
+            sinctab(16, 7.0, 1.0, 1);
+            i32 j = 0;
+            while (j <= 16384)
+            {
+                qc[j] = cos(6.283185307179586 * cast(j, f32) / 65536.0);
+                j = j + 1;
+            }
+            j = 0;
+            while (j < 512)
+            {
+                f64 w64 = 6.283185307179586 * cast(j, f64) / 1024.0;
+                twc[j] = cos64(w64);
+                tws[j] = sin64(w64);
+                j = j + 1;
+            }
+            j = 0;
+            while (j < 256)
+            {
+                cs[j] = cos(6.283185307179586 * cast(j, f32) / 512.0);
+                sn[j] = sin(6.283185307179586 * cast(j, f32) / 512.0);
+                j = j + 1;
+            }
+            j = 0;
+            while (j < 512)
+            {
+                i32 r = 0;
+                i32 x = j;
+                i32 b = 0;
+                while (b < 9)
+                {
+                    r = r * 2 + x % 2;
+                    x = x / 2;
+                    b = b + 1;
+                }
+                rv[j] = r;
+                dl[j] = 0.0;
+                dr[j] = 0.0;
+                j = j + 1;
+            }
+            // Resonance windows: harmonics within +-0.75 octave of each
+            i32 lo = 0;
+            i32 hi = 0;
+            j = 0;
+            while (j < 1023)
+            {
+                f32 lj = lg2(cast(j + 1, f32));
+                while (lo < 1023 && lg2(cast(lo + 1, f32)) < lj - 0.75)
+                {
+                    lo = lo + 1;
+                }
+                while (hi < 1023 && lg2(cast(hi + 1, f32)) <= lj + 0.75)
+                {
+                    hi = hi + 1;
+                }
+                rlo[j] = lo;
+                rhi[j] = hi;
+                j = j + 1;
+            }
+            j = 0;
+            while (j < 30)
+            {
+                fb[j] = 20.0 * exp((cast(j, f32) + 0.5) * 0.23104906018664842);
+                dcode[j] = 12.0;
+                j = j + 1;
+            }
+            j = 0;
+            while (j < 128)
+            {
+                valid[j] = 0.0;
+                version[j] = 0.0;
+                j = j + 1;
+            }
+            eon[0] = 0;
+            eon[1] = 0;
+            hcv = 0;
+            eng = -1;
+            nxt = -1;
+            jst = 0;
+            jcr = 0.0;
+            since = 512;
+            hasbuilt = 0;
+            haslast = 0;
+            rcount = 0;
+            rstep = -1;
+            dsil = 1;
+            xw = 0;
+            dw = 0;
+            kw = 0;
+            pin = 0.000000001;
+            pout = 0.000000001;
+            lgf = lfin;
+        }
+
+        // ---- readout: one stored point of the table per sample. A step counts as read only if all 2048 of its
+        // points arrived in one window (after a reset the window under way is incomplete).
+        f32 t = table;
+        f32<2> sy = sync;
+        i32 step = cast(floor(sy[0] + 0.5), i32);
+        i32 m = cast(floor(sy[1] + 0.5), i32);
+        if (step < 0)
+        {
+            step = 0;
+        }
+        if (step > 127)
+        {
+            step = 127;
+        }
+        if (m >= 8 && m < 2056)
+        {
+            if (m == 8)
+            {
+                chg = 0;
+                rcount = 0;
+                rstep = step;
+                dz = 0.0;
+                dn = 0.0;
+                dv = 0.0;
+            }
+            if (step == rstep && m - 8 == rcount)
+            {
+                rcount = rcount + 1;
+            }
+            i32 ci = step * 2048 + m % 2048;
+            f32 old = cache[ci];
+            if (fabs(old - t) > 0.000001)
+            {
+                chg = 1;
+            }
+            dz = fmax(dz, fabs(old - t));
+            if (m < 2055)
+            {
+                dn = fmax(dn, fabs(cache[step * 2048 + (m + 1) % 2048] - t));
+            }
+            if (m == 8)
+            {
+                dv = fmax(dv, fabs(cache[step * 2048 + 7] - t));
+            }
+            else
+            {
+                dv = fmax(dv, fabs(pold - t));
+            }
+            pold = old;
+            cache[ci] = t;
+            if (m == 2055 && rcount == 2048)
+            {
+                i32 tchg = 0;
+                if (valid[step] > 0.5 && fmin(dz, fmin(dn, dv)) > 0.01)
+                {
+                    tchg = 1;
+                }
+                if (valid[step] < 0.5 || tchg == 1)
+                {
+                    vcnt = vcnt + 1;
+                }
+                if (valid[step] < 0.5 || chg == 1)
+                {
+                    version[step] = version[step] + 1.0;
+                }
+                if (tchg == 1)
+                {
+                    i32 vj = 0;
+                    while (vj < 128)
+                    {
+                        valid[vj] = 0.0;
+                        vj = vj + 1;
+                    }
+                }
+                valid[step] = 1.0;
+                laststep = step;
+                haslast = 1;
+            }
+        }
+
+        f32<2> x = in;
+        f32 xin = x[0];
+        f32 xir = x[1];
+        if (ini >= 1)
+        {
+            // clear the input ring, 8192 a sample
+            i32 c = (ini - 1) * 8192;
+            i32 ce = c + 8192;
+            while (c < ce)
+            {
+                xl[c] = 0.0;
+                xr[c] = 0.0;
+                c = c + 1;
+            }
+            ini = ini + 1;
+            if (ini > 12)
+            {
+                ini = 0;
+            }
+            out = <0.0, 0.0>;
+            display = <0.0, 0.0, 0.0, 0.0>;
+            display2 = <0.0, 0.0, 0.0, 0.0>;
+        }
+        else
+        {
+            // ---- time: rings advance, engine times are relative to now
+            xw = xw + 1;
+            if (xw >= 98304)
+            {
+                xw = 0;
+            }
+            xl[xw] = xin;
+            xr[xw] = xir;
+            dw = dw + 1;
+            if (dw >= 512)
+            {
+                dw = 0;
+            }
+            dl[dw] = xin;
+            dr[dw] = xir;
+            kw = kw + 1;
+            if (kw >= 1024)
+            {
+                kw = 0;
+            }
+            i32 e0 = 0;
+            while (e0 < 2)
+            {
+                if (eon[e0] == 1)
+                {
+                    etr[e0] = etr[e0] - 1.0;
+                    ht[e0] = ht[e0] - 1.0;
+                }
+                e0 = e0 + 1;
+            }
+            f32 lf = lfin;
+            lgf = lgf + (1.0 - exp(-1.0 / (0.003 * sr))) * (lf - lgf);
+            f32 fq = exp(lgf);
+
+            // ---- the parameters wanted
+            f32 wpos = bound(position, 0.0, 1.0);
+            f32 wdep = bound(depth, 0.0, 2.0);
+            f32 wres = bound(res, 0.0, 1.0);
+            i32 winv = 0;
+            if (invert)
+            {
+                winv = 1;
+            }
+            i32 wph = 0;
+            if (phase == 1)
+            {
+                wph = 1;
+            }
+            i32 ws0 = cast(floor(wpos * 127.0), i32);
+            if (ws0 > 127)
+            {
+                ws0 = 127;
+            }
+            i32 ws1 = ws0 + 1;
+            if (ws1 > 127)
+            {
+                ws1 = 127;
+            }
+
+            // ---- jobs: a first engine, the next octave's engine, or a rebuild
+            since = since + 1;
+            if (jst == 0 && nxt < 0)
+            {
+                i32 start = 0;
+                i32 differ = 0;
+                if (hasbuilt == 0 || fabs(wpos - bpos) > 0.000001 || fabs(wdep - bdep) > 0.000001 || fabs(wres - bres) > 0.000001 || winv != binv || wph != bph)
+                {
+                    differ = 1;
+                }
+                if (version[ws0] != bv0 || version[ws1] != bv1 || haslast != blast)
+                {
+                    differ = 1;
+                }
+                // the steps around Position not both read (a table change): rebuild from the nearest read step, and
+                // again as each step arrives
+                i32 fbnow = 0;
+                if (valid[ws0] < 0.5 || valid[ws1] < 0.5)
+                {
+                    fbnow = 1;
+                }
+                if (fbnow != pfb || (fbnow == 1 && vcnt != bvc))
+                {
+                    differ = 1;
+                }
+                if (eng < 0)
+                {
+                    start = 2;
+                    jm = level(fq, sr);
+                    jbank = 0;
+                }
+                else
+                {
+                    f32 rr = cast(em[eng], f32) * fq / sr;
+                    i32 lv = level(fq, sr);
+                    if (((rr < 1.03 && em[eng] < 65536) || (rr > 1.97 && em[eng] > 64)) && lv != em[eng] && efp[eng] < 0)
+                    {
+                        start = 2;
+                        jm = lv;
+                        jbank = 1 - ekc[eng];
+                    }
+                    else
+                    {
+                        if (differ == 1 && since >= 512 && efp[eng] < 0)
+                        {
+                            start = 1;
+                            jm = em[eng];
+                            jbank = 1 - ekc[eng];
+                            since = 0;
+                        }
+                    }
+                }
+                if (start > 0)
+                {
+                    jpurp = start;
+                    jst = 1;
+                    jpos = 0;
+                    jpk = 0.0;
+                    bpos = wpos;
+                    bdep = wdep;
+                    bres = wres;
+                    binv = winv;
+                    bph = wph;
+                    bv0 = version[ws0];
+                    bv1 = version[ws1];
+                    blast = haslast;
+                    hasbuilt = 1;
+                    pick(wpos);
+                    bvc = vcnt;
+                    if (start == 2 && differ == 0 && hcv == 1 && wph == 0)
+                    {
+                        jst = 15;
+                    }
+                    else
+                    {
+                        hcv = 0;
+                    }
+                }
+            }
+            if (jst > 0)
+            {
+                jcr = fmin(jcr + 1024.0, 4096.0);
+                while (jst > 0 && jst < 20 && jcr > 0.0)
+                {
+                    jcr = jcr - jobstep();
+                }
+                if (jst == 20)
+                {
+                    jst = 0;
+                    jcr = 0.0;
+                    showjob();
+                    if (jpurp == 1)
+                    {
+                        ekc[eng] = jbank;
+                        efp[eng] = 0;
+                    }
+                    else
+                    {
+                        nxt = newengine(fq, sr);
+                        xf = 0;
+                    }
+                }
+            }
+
+            // ---- engines
+            if (nxt >= 0 && hdone[nxt] == 0)
+            {
+                history(nxt);
+            }
+            f32 wl = 0.0;
+            f32 wr = 0.0;
+            i32 di = dw - 308;
+            if (di < 0)
+            {
+                di = di + 512;
+            }
+            f32 dryl = dl[di];
+            f32 dryr = dr[di];
+            i32 ki2 = kw - 308;
+            if (ki2 < 0)
+            {
+                ki2 = ki2 + 1024;
+            }
+            if (eng >= 0)
+            {
+                advance(eng, fq, sr);
+                rout(eng, kp[eng * 1024 + ki2]);
+                wl = ol;
+                wr = orr;
+            }
+            else
+            {
+                wl = dryl;
+                wr = dryr;
+            }
+            if (nxt >= 0)
+            {
+                advance(nxt, fq, sr);
+                if (hdone[nxt] == 1)
+                {
+                    hsince[nxt] = hsince[nxt] + 1;
+                }
+                if (hdone[nxt] == 1 && hsince[nxt] > 324)
+                {
+                    rout(nxt, kp[nxt * 1024 + ki2]);
+                    xf = xf + 1;
+                    f32 w = cast(xf, f32) / 256.0;
+                    wl = wl + w * (ol - wl);
+                    wr = wr + w * (orr - wr);
+                    if (xf >= 256)
+                    {
+                        if (eng >= 0)
+                        {
+                            eon[eng] = 0;
+                        }
+                        eng = nxt;
+                        nxt = -1;
+                    }
+                }
+            }
+
+            // ---- level: auto gain (RMS match over 0.3 s, at most +24 dB), safety (Mix and Output are in mix.nitro)
+            if (autogain)
+            {
+                f32 agc = 1.0 - exp(-1.0 / (0.3 * sr));
+                pin = pin + agc * (0.5 * (dryl * dryl + dryr * dryr) - pin);
+                pout = pout + agc * (0.5 * (wl * wl + wr * wr) - pout);
+                f32 ag = fmin(15.848931924611133, sqrt(pin / fmax(pout, 0.000000000001)));
+                wl = wl * ag;
+                wr = wr * ag;
+            }
+            wl = safety(wl);
+            wr = safety(wr);
+            out = <wl, wr>;
+
+            // ---- display: one band a sample
+            dcode[dband] = floor(bound((24.0 - dbat(fb[dband] / fq)) * 0.5, 0.0, 63.0) + 0.5);
+            dband = dband + 1;
+            if (dband >= 30)
+            {
+                dband = 0;
+            }
+            f32 fi2 = floor(bound(lgf / 6.907755278982137 * 2047.0, 0.0, 2047.0) + 0.5);
+            f32 c0 = ((fi2 * 64.0 + dcode[0]) * 64.0 + dcode[1]) / 16777216.0;
+            f32 c1 = (((dcode[2] * 64.0 + dcode[3]) * 64.0 + dcode[4]) * 64.0 + dcode[5]) / 16777216.0;
+            f32 c2 = (((dcode[6] * 64.0 + dcode[7]) * 64.0 + dcode[8]) * 64.0 + dcode[9]) / 16777216.0;
+            f32 c3 = (((dcode[10] * 64.0 + dcode[11]) * 64.0 + dcode[12]) * 64.0 + dcode[13]) / 16777216.0;
+            f32 c4 = (((dcode[14] * 64.0 + dcode[15]) * 64.0 + dcode[16]) * 64.0 + dcode[17]) / 16777216.0;
+            f32 c5 = (((dcode[18] * 64.0 + dcode[19]) * 64.0 + dcode[20]) * 64.0 + dcode[21]) / 16777216.0;
+            f32 c6 = (((dcode[22] * 64.0 + dcode[23]) * 64.0 + dcode[24]) * 64.0 + dcode[25]) / 16777216.0;
+            f32 c7 = (((dcode[26] * 64.0 + dcode[27]) * 64.0 + dcode[28]) * 64.0 + dcode[29]) / 16777216.0;
+            display = <c0, c1, c2, c3>;
+            display2 = <c4, c5, c6, c7>;
+        }
+    }
+}

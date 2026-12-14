@@ -1,0 +1,93 @@
+{
+ "class_id": 3843,
+ "class_name": "",
+ "fields": {
+  "#4767": {
+   "type": "String",
+   "value": "Standard Four"
+  },
+  "#4766": {
+   "type": "Object",
+   "value": {
+    "class_id": 1190,
+    "class_name": "",
+    "fields": {
+     "#1298": {
+      "type": "String",
+      "value": "Standard Four.wt"
+     },
+     "#3386": {
+      "type": "String",
+      "value": ""
+     },
+     "#3284": {
+      "type": "String",
+      "value": "Bitwig/Essentials:13/wavetables/Wavetables/Digital/Standard Four.wt"
+     },
+     "#3387": {
+      "type": "NullObject"
+     },
+     "#21": {
+      "type": "Object",
+      "value": {
+       "class_id": 692,
+       "class_name": "",
+       "fields": {
+        "#3163": {
+         "type": "ObjectList",
+         "value": []
+        }
+       }
+      }
+     },
+     "#1299": {
+      "type": "Object",
+      "value": {
+       "class_id": 482,
+       "class_name": "",
+       "fields": {
+        "#22": {
+         "type": "ByteArray",
+         "value": [
+          187,
+          230,
+          11,
+          145,
+          28,
+          88,
+          126,
+          54,
+          86,
+          122,
+          166,
+          251,
+          102,
+          238,
+          32,
+          239
+         ]
+        }
+       }
+      }
+     },
+     "#23": {
+      "type": "Int16",
+      "value": 16396
+     }
+    }
+   }
+  },
+  "#4024": {
+   "type": "String",
+   "value": ""
+  },
+  "#11284": {
+   "type": "Int16",
+   "value": 2048
+  },
+  "#11285": {
+   "type": "Byte",
+   "value": 4
+  }
+ }
+}
