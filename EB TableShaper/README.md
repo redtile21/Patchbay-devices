@@ -6,7 +6,7 @@ saturation into wavefolding, a tube's lopsided warmth, fuzz, rectified octaves, 
 other table (a factory one, a `.wt`, a WigTable table) and the device shapes with it. Second-order anti-aliasing on
 top of 2x, 4x or 8x oversampling keeps even hard folds clean.
 
-Version 0.1.0, **in development** (ready for release), built for Bitwig Studio 6.1.10 and tested on macOS.
+Version 0.1.0, built for Bitwig Studio 6.1.10 and tested on macOS (not yet on Windows).
 See [DESIGN.md](DESIGN.md).
 
 ## Installing
@@ -19,7 +19,7 @@ See [DESIGN.md](DESIGN.md).
    install.
 3. **Make Init the default (recommended).** Bitwig only loads a preset when a device is inserted if it's that device's
    default, and a device file can't carry its own wavetable. Without this step a fresh EB TableShaper opens on
-   Bitwig's factory *Saw Softening* table (a gentle, lopsided curve), not the clean-to-fold one. Do it once: insert EB
+   Bitwig's factory *Standard Four* table, not the clean-to-fold one. Do it once: insert EB
    TableShaper, load the **Init** preset from the browser, then right-click the device's header and choose **Save as
    Default Preset**.
 4. **F1 help (optional):** the help texts are in `EB TableShaper.help.properties`, shown by the **Devices: Framework
