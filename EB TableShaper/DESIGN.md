@@ -1,8 +1,7 @@
 # EB TableShaper: design
 
-Status: **milestone 3 done** (2026-12-16): the curve with a level marker over a muted output scope, in eight shader
-tiles, black behind the 3D view, the knobs in two columns (see "Milestone 3" at the end). Next: milestone 4 (own
-tables, presets, README). The sound was signed off by measurement in live test 3's re-test.
+Status: **milestone 4 done** (2026-12-16): our tables, nine presets (all load correctly in Bitwig), the README (see
+"Milestone 4" at the end). Next: the 0.1.0 release (the ZIP, the repository README's rows). Milestone 3 (the display) passed its live test. The sound was signed off by measurement in live test 3's re-test.
 
 ## In one paragraph
 
@@ -620,3 +619,39 @@ jump? Move Position: the curve should follow at once.
 
 **Live test (2026-12-16), revision 4: passed.** "It looks pretty good now": in steady use for several minutes it works
 as expected and looks good.
+
+## Milestone 4 (2026-12-16): tables, presets, README
+
+**Tables** (`source/tables.py` -> `tables/`, 128 frames of 2048, float32 .wt as EB WaveFilter's): each frame sampled
+from its formula, WigTable's Shaper shapes, each starting at or near the clean line and growing towards the last
+frame. *Soft to Fold* (tanh gain 0 to 5 over the first half, then that curve folded at gain 1 to 4), *Tube Asym*
+(tanh of the input shifted by a growing bias, re-centred, full height), *Hard to Square* (clip at 1 to 0.02, scaled
+back), *Sine Fold* (sin(pi/2 (1 + 7m) x); frame 0 is a gentle sine curve, 0.21 off the line), *Rectifier* (the
+negative half turned: line, half-wave, full-wave), *Harmonic Morph* (Chebyshev T1 to T7 crossfaded), *Bit Steps*
+(256 levels each side down to 2, held to +-1).
+
+**Presets** (`presets/preset_list.py`, read by `make_presets.py` and by `test_dsp.py presets`): Init (Soft to Fold, all
+defaults), Warm Tube, Fuzz Box, Wavefolder, Stereo Folds, Sine Folder, Octave Up, Harmonic Morph, Bit Crusher (see
+README). `test_dsp.py presets` runs each at its own settings in ref.py on a band-limited saw at C3 and C6: inharmonic
+-83 to -99 dB, levels within 3.4 dB (Octave Up's 50 % mix the lowest). Bit Crusher was -67 dB at 4x (the steps
+alias), so it carries Quality 8x: -84 dB.
+
+**make_presets.py** is EB WaveFilter's (the template's values and table replaced; tables packed in a ZIP after the
+document, both "embedded files" flags set), with TableShaper's parameters: Position, Spread and Mix stored as
+fractions, Quality as its item index. It needs `presets/templates/Init.bwpreset`, saved in Bitwig.
+
+**README** rewritten for users: install (device, presets, Init as the default preset, F1 help), controls, the
+display, presets, tables, building.
+
+*Live step (the template):* insert a fresh EB TableShaper (the current build), drop `tables/Soft to Fold.wt` from
+Finder on the table view, leave every control at its default, and save the preset as *Init*. Then
+`python3 presets/make_presets.py`. *Live test:* load each preset in a fresh project; screenshot of the browser
+preview.
+
+**Template (2026-12-16):** saved by the user from the current build with *Soft to Fold* dropped on the table view, all
+controls at their defaults (Quality 4x, Auto Gain on). Bitwig stored an origin record with the table (#3387: the
+Mac's name, the account, the file's local path); it is stripped from `templates/Init.bwpreset` before committing, as
+make_presets.py strips it from every preset. Built: nine presets, each decoded back and checked (table, packed
+`wavetables/<name>.wt`, every value), no local paths in any; copied into the user's library `Presets/EB TableShaper`.
+
+**Live test (2026-12-16): passed.** All nine presets load correctly.

@@ -365,8 +365,30 @@ def t_tables():
     check(f"{len(files)} real tables", not bad, ", ".join(bad))
 
 
+def t_presets():
+    """Each factory preset (presets/preset_list.py) with its own table (tables/, made by tables.py) at its own
+    settings: a band-limited saw at C3 and C6 stays clean (inharmonic under -80 dB), finite, near the input's level."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "presets"))
+    from preset_list import PRESETS, MODEL, QUALITY
+    tables = Path(__file__).resolve().parent.parent / "tables"
+    for name, p in PRESETS.items():
+        cache = ref.cache_from_frames(ref.read_wt(tables / f"{p['table']}.wt"))
+        kw = {MODEL[k][0]: v * MODEL[k][1] for k, v in p.items() if k in MODEL}
+        q = QUALITY.index(p.get("QUALITY", "4x"))
+        worst, levels, finite = -999.0, [], True
+        for f0 in (130.813, 1046.5):
+            x = saw(f0, 1.5)
+            out, _, _ = ref.process(cache, x, quality=q, **kw)
+            y = out[24000:, 0]
+            finite = finite and bool(np.all(np.isfinite(out)))
+            worst = max(worst, inharmonic_db(y, f0))
+            levels.append(20 * math.log10(np.sqrt(np.mean(y ** 2)) / np.sqrt(np.mean(x[24000:, 0] ** 2))))
+        check(f"preset {name} ({p['table']}, {QUALITY[q]})", finite and worst < -80 and max(abs(v) for v in levels) < 4,
+              f"inharmonic worst {worst:.1f} dB, level {', '.join(f'{v:+.1f}' for v in levels)} dB")
+
+
 TESTS = {"clean": t_clean, "tone": t_tone, "ends": t_ends, "dc": t_dc, "spread": t_spread, "alias": t_alias, "adaa": t_adaa, "crackle": t_crackle, "flat": t_flat, "nyquist": t_nyquist, "zipper": t_zipper,
-         "latency": t_latency, "safety": t_safety, "scan": t_scan, "swap": t_swap, "padded": t_padded, "spreadscan": t_spreadscan, "bias": t_bias, "autogain": t_autogain, "tables": t_tables}
+         "latency": t_latency, "safety": t_safety, "scan": t_scan, "swap": t_swap, "padded": t_padded, "spreadscan": t_spreadscan, "bias": t_bias, "autogain": t_autogain, "tables": t_tables, "presets": t_presets}
 
 if __name__ == "__main__":
     which = sys.argv[1:] or ["all"]
