@@ -14,6 +14,6 @@ project = {
     "adapter": {"type": "external-builder", "argv": ["python", "{workspace}/build.py", "--out", "{output}"]},
     "output": {"path": f"build/macos-6.1.10/{meta.NAME}.bwdevice", "libraryPath": f"{meta.NAME}.bwdevice"},
     "preflight": {"profile": "source-document", "recallSafety": {"canary": "magic", "arrays": [
-        {"name": n, "requiredBeforeFirstAccess": ["magic != 613"]} for n in ("cache", "gcum", "valid", "cout", "code", "shown", "packed")]}},
+        {"name": n, "requiredBeforeFirstAccess": ["magic != 613"]} for n in ("cache", "gcum", "valid", "phys", "cout", "code", "shown", "packed")]}},
 }
 (HERE / "bitwig-project.json").write_text(json.dumps(project, indent=2) + "\n")

@@ -38,7 +38,8 @@ TEXT = {
         "between curves, so it is the control to automate or modulate."),
     "eb.tableshaper.drive": (
         "Drive",
-        "Gain into the curve, 0 to +36 dB: the louder the signal, the further along the curve it reaches. Beyond the "
+        "Gain into the curve, -24 to +24 dB: the louder the signal, the further along the curve it reaches. Turn it down "
+        "to keep the signal in the curve's gentle middle, up to push it to the ends. Beyond the "
         "curve's ends the output holds the end value."),
     "eb.tableshaper.bias": (
         "Bias",

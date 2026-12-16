@@ -25,6 +25,7 @@ static float scope_out[96];
 void scope(float *out) { for (int k = 0; k < 96; k++) out[k] = scope_out[k]; }
 
 static float prev = 0.0f;
+static unsigned jit = 1u, jlate = 0u;
 #define NP 9
 
 // params: n x NP (position, drive, bias, spread, tone, mix, output, autogain, quality); frames: nframes x 2048, used
@@ -52,7 +53,10 @@ void run(int n, const float *xl, const float *xr, const float *params, const flo
         int j = ((int)lrintf(S_phase * 2048.0f)) % 2048;
         float now = (1 - a) * fr[i0 * 2048 + j] + a * fr[i1 * 2048 + j];
         float t = now;
-        if (lat) { t = prev; prev = now; }
+        // lat 1: the LFO a sample late; lat 2: late or not, at random from window to window (Bitwig's may vary)
+        if (lat == 2 && S_sync[1] < 0.5f) { jit = (jit * 1103515245u + 12345u); jlate = (jit >> 16) & 1u; }
+        if (lat == 1 || (lat == 2 && jlate)) { t = prev; }
+        prev = now;
         T_table = t;
         T_sync[0] = S_sync[0];
         T_sync[1] = S_sync[1];

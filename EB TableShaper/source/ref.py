@@ -47,7 +47,8 @@ POS_TIME = 0.007    # parameter smoothing: three one-poles of this, seconds
 DC_HZ = 8.0         # DC blocker
 TONE_HZ = 1000.0    # tilt corner
 TONE_MAX = 6.0      # dB
-DRIVE_MAX = 36.0    # dB
+DRIVE_MIN = -24.0   # dB: a -6 dB signal reaches 3 % along the curve (clean)
+DRIVE_MAX = 24.0    # dB: a -18 dB signal reaches the end (live test 6: 0..36 was past the end for most of its travel)
 KNEE = 2.0          # safety: untouched up to +6 dBFS, then tanh towards CEIL (+12 dBFS). EB WaveFilter's knee is -6 dBFS,
 CEIL = 4.0          # which would colour every clean signal here (curves run to ±1), and at the base rate it aliases: a
                     # fold on a high note overshoots to about 1.5 after the filters, and a 0 dBFS knee took a C7 saw
@@ -230,7 +231,10 @@ def onepole_lp(x, a, state=0.0):
 def tilt_gains(tone_db):
     """Gains for Tone in dB: a number or a per-sample array."""
     t = np.clip(tone_db, -TONE_MAX, TONE_MAX)
-    return dbgain(-t * 0.5), dbgain(t * 0.5)       # lows, highs (EB Saturation's tone)
+    # lows, highs before the curve. Positive Tone cuts the highs going in and lifts them coming out: the clean sound
+    # is the same, the curve's harmonics come out lifted, so turning right is brighter. (The other way round, as
+    # EB Saturation's tilt, turning right was darker: live test, 2026-12-16.)
+    return dbgain(t * 0.5), dbgain(-t * 0.5)
 
 
 def tilt(x, sr, tone_db):
@@ -345,7 +349,7 @@ def process(cache, x, sr=48000.0, **params):
     k = QUALITY[p["quality"]]
     pad = PAD[p["quality"]]
     n = len(x)
-    g = np.repeat(dbgain(smooth(np.clip(p["drive"], 0.0, DRIVE_MAX), n, sr)), k)
+    g = np.repeat(dbgain(smooth(np.clip(p["drive"], DRIVE_MIN, DRIVE_MAX), n, sr)), k)
     pos_l = smooth(p["position"], n, sr)
     pos_r = np.clip(pos_l + smooth(np.clip(p["spread"], -0.5, 0.5), n, sr), 0.0, 1.0)
     bias = np.repeat(smooth(np.clip(p["bias"], -1.0, 1.0), n, sr), k)
@@ -401,6 +405,8 @@ def group_delay(k, sr=48000.0, f=100.0):
 GUARD = 8           # samples before the first stored point (the LFO may answer a sample late)
 W = N + 16          # window length, samples
 CHANGE = 1e-6
+SPAN = 16           # current steps further apart than this are not blended while stale ones can play (live test 6)
+NEAR = 8            # a current step on one side of Position stands in alone only this close (in steps)
 TABLE_CHANGE = 0.01  # a step re-read this far off (allowing a one-point shift): a new table, every other step stale
 
 
@@ -427,7 +433,7 @@ class Scan:
             self.m = 0
             if self.slot == 1:
                 self.walk = (self.walk + 1) % STEPS
-                self.step = self.walk
+                self.step = int(f"{self.walk:07b}"[::-1], 2)     # coarse to fine (scan.nitro)
             else:
                 self.near = (self.near + 1) % (4 if abs(spread) > 1e-6 else 2)
                 p = position if self.near < 2 else position + spread
@@ -461,18 +467,22 @@ class Lfo:
 
 
 class Reader:
-    """tableshaper.nitro's readout and step choice. The cache is written in place, point by point, as the Nitro does;
-    a step counts as read once all N points of one window arrived in order."""
+    """tableshaper.nitro's readout and step choice. A pass is written into a spare buffer and swapped in only once all
+    N points of one window arrived in order (writing in place changed the curve being played point by point: ADAA2
+    popped, live test 2026-12-16). A pass the same as the step's, or the same a point shifted (the LFO answering late
+    on one pass and not the next), is not swapped in. The Nitro also crossfades over 15 ms whenever the curve changes
+    other than by Position moving across a step; the model's curve() has no time, so it has no fade."""
 
     def __init__(self):
         self.cache = np.zeros((STEPS, N))
-        self.valid = np.zeros(STEPS, bool)
+        self.valid = np.zeros(STEPS)       # 0 unread, 0.6 stale (the table before a change, played until re-read), 1
         self.laststep = 0
         self.haslast = False
         self.rstep = -1
         self.rcount = 0
         self.dz = self.dn = self.dv = 0.0
         self.pold = 0.0
+        self.spare = np.zeros(N)
 
     def tick(self, t, step, m):
         if not GUARD <= m < GUARD + N:
@@ -489,25 +499,41 @@ class Reader:
             self.dn = max(self.dn, abs(self.cache[step, j + 1] - t))
         self.dv = max(self.dv, abs((self.pold if j > 0 else old) - t))
         self.pold = old
-        self.cache[step, j] = t
+        self.spare[j] = t
         if j == N - 1 and self.rcount == N:
-            if self.valid[step] and min(self.dz, self.dn, self.dv) > TABLE_CHANGE:
-                self.valid[:] = False
-            self.valid[step] = True
-            self.laststep, self.haslast = step, True
+            commit = keep = True
+            if self.valid[step] > 0.9:
+                if self.dz <= CHANGE or (self.dz > TABLE_CHANGE and min(self.dn, self.dv) <= TABLE_CHANGE):
+                    commit = False
+                if min(self.dz, self.dn, self.dv) > TABLE_CHANGE:
+                    # a new table: this pass may straddle the change (half old, half new): dropped, still stale
+                    self.valid = np.minimum(self.valid, 0.6)
+                    commit = keep = False
+            if commit:
+                self.cache[step] = self.spare
+            if keep:
+                self.valid[step] = 1.0
+                self.laststep, self.haslast = step, True
 
     def pick(self, pos):
         """(step a, step b, weight of b, nothing read yet): both steps around pos if read; else the nearest read step
-        below and above, blended by distance; else the one there is; else the last step read."""
+        below and above, blended by distance (steps of the current table first, then stale ones too); else the one
+        there is; else the last step read."""
         f = min(max(pos, 0.0), 1.0) * (STEPS - 1)
         s0 = min(int(math.floor(f)), STEPS - 1)
         s1 = min(s0 + 1, STEPS - 1)
-        if self.valid[s0] and self.valid[s1]:
-            return s0, s1, f - s0, False
-        lo = next((s for s in range(s0, -1, -1) if self.valid[s]), -1)
-        hi = next((s for s in range(s1, STEPS) if self.valid[s]), STEPS)
-        if lo >= 0 and hi < STEPS and hi > lo:
-            return lo, hi, (f - lo) / (hi - lo), False
+        # steps of the current table (valid 1) first; stale ones (0.6) only if those don't bracket pos
+        for thr in (0.9, 0.5):
+            if self.valid[s0] > thr and self.valid[s1] > thr:
+                return s0, s1, f - s0, False
+            lo = next((s for s in range(s0, -1, -1) if self.valid[s] > thr), -1)
+            hi = next((s for s in range(s1, STEPS) if self.valid[s] > thr), STEPS)
+            if lo >= 0 and hi < STEPS and hi > lo and (thr < 0.8 or hi - lo <= SPAN):
+                return lo, hi, (f - lo) / (hi - lo), False
+            if thr > 0.8 and lo >= 0 and s0 - lo <= NEAR:
+                return lo, lo, 0.0, False
+            if thr > 0.8 and hi < STEPS and hi - s1 <= NEAR:
+                return hi, hi, 0.0, False
         if lo >= 0:
             return lo, lo, 0.0, False
         if hi < STEPS:

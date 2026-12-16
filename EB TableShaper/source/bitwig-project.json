@@ -80,6 +80,12 @@
           ]
         },
         {
+          "name": "phys",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
           "name": "cout",
           "requiredBeforeFirstAccess": [
             "magic != 613"

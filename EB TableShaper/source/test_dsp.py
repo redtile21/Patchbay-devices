@@ -292,8 +292,9 @@ def t_swap():
     a = ref.read_wt(SHAPERS / "Distortion/Simple Sym.wt")
     b = ref.read_wt(SHAPERS / "Folding/Foldback.wt")
     _, e = ref.read_run([(0, a), (sr, b)], np.full(2 * sr, 0.4))
-    late = [x for n, _, x in e if n >= sr + int(0.2 * sr)]
-    check("still: new table exact within 0.2 s", max(late) < 1e-3, f"worst after 0.2 s {max(late):.5f}")
+    # 0.3 s: the pass that straddles the change is dropped (one window more than before, live test 6)
+    late = [x for n, _, x in e if n >= sr + int(0.3 * sr)]
+    check("still: new table exact within 0.3 s", max(late) < 1e-3, f"worst after 0.3 s {max(late):.5f}")
     pos = np.concatenate([np.full(sr, 0.4), np.linspace(0, 1, 3 * sr)])
     _, e = ref.read_run([(0, a), (sr, b)], pos)
     sw = np.array([x for n, _, x in e if n >= sr + sr // 2])

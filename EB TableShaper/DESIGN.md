@@ -1,6 +1,6 @@
 # EB TableShaper: design
 
-Status: **milestone 4 done** (2026-12-16): our tables, nine presets (all load correctly in Bitwig), the README (see
+Status: **milestone 4 done, live tests 5–6 passed** (2026-12-16): our tables, nine presets (all load correctly in Bitwig), the README (see
 "Milestone 4" at the end). Next: the 0.1.0 release (the ZIP, the repository README's rows). Milestone 3 (the display) passed its live test. The sound was signed off by measurement in live test 3's re-test.
 
 ## In one paragraph
@@ -91,7 +91,7 @@ sine fold, wrap, quantize; frame 0 the clean line).
 | Control | Id | Range | Default | Notes |
 |---|---|---|---|---|
 | Position | `POSITION` | 0–100 % | 0 % | Which frame shapes the sound. |
-| Drive | `DRIVE` | 0 – +36 dB | 0 dB | Gain into the curve. |
+| Drive | `DRIVE` | −24 – +24 dB | 0 dB | Gain into the curve (was 0 – +36: live test 6). |
 | Bias | `BIAS` | −1 … +1 | 0 | Shifts the signal along the curve: asymmetry, even harmonics. |
 | Spread | `SPREAD` | −50 … +50 % | 0 % | Right channel at Position + Spread (clamped to the table). |
 | Tone | `TONE` | −6 … +6 dB | 0 dB | Tilt before the curve, undone after. |
@@ -655,3 +655,57 @@ make_presets.py strips it from every preset. Built: nine presets, each decoded b
 `wavetables/<name>.wt`, every value), no local paths in any; copied into the user's library `Presets/EB TableShaper`.
 
 **Live test (2026-12-16): passed.** All nine presets load correctly.
+
+## Live test 5: Tone reversed, pops after a table load (2026-12-16)
+
+The user found, playing the presets: (1) Tone was darker turning right; (2) right after a table was loaded, with audio
+playing, Position and Drive popped and clicked; the same on steep tables (Bit Steps) as a note faded at a corner.
+
+**Tone:** measured in ref.py, +6 dB took the spectral centroid of Soft to Fold at 70 % from 626 to 424 Hz. Tilting the
+highs up before the curve and back down after cuts the curve's new harmonics. Fixed by reversing the tilt (ref.tilt_gains,
+`toin = 0 - tone`): +6 dB is now 946 Hz. The presets' values keep their meaning as written (Warm Tube -2 dB softer,
+Fuzz Box +2 dB brighter); they needed no rebuild (a preset holds no device code).
+
+**Pops, three causes, found in the C build** (design/nitro_c, against the committed build):
+1. *The cache was written in place while played.* A pass rewrote the step point by point, so for 43 ms the curve was
+   half old, half new (and its running integral with it): ADAA2 popped. Loading Sine Fold over Tube Asym with Position
+   sweeping: a high-frequency burst 40 dB above the tables' own. Now each pass goes into one of two spare buffers
+   (`phys[]` maps the 128 steps to 130 buffers) and is swapped in whole.
+2. *The LFO's lateness varying from pass to pass.* Re-reading a step a point shifted moved every step of a staircase:
+   with lateness at random (harness `lat 2`), Bit Steps fading out was 12 dB off the model. A pass that is the step
+   shifted a point (dz large, dn or dv small) is no longer swapped in: now no worse than always late.
+3. *Curve changes not by Position.* A pass swapped in, or a stand-in step replaced, changed the curve at once. Now a
+   15 ms crossfade (ADAA2 of the old selection blended out) whenever the chosen buffers change other than by Position
+   crossing a step. And after a table change the old steps are kept as stale (valid 0.6) and played until re-read,
+   unless current steps bracket Position or one is within 8 steps: one far new step standing in alone was a
+   +7.9 dB burst.
+
+New tests (test_nitro.py): `jitter` (LFO late at random, music fading through Bit Steps and Soft to Fold: no worse than
+always late) and `loadclick` (three table loads while playing with Position sweeping: bursts within 6 dB of the tables'
+own; now +1.8, -1.2, +3.0 dB). All tests pass; the sweep right after a change stays close to the new table
+(worst curve error 0.097; the test allows 0.15). C build at 4x: 19 ms per second of audio (16.5 before).
+
+## Live test 6: Drive range, a noise when scanning a new table (2026-12-16)
+
+The user: pops mostly gone, Tone right; "still an occasional loud noise when scanning a new table". And Drive: with
+-6 dB in, Warm Tube was at the curve's end well before the top of the knob; presets were maxed with no room to
+turn down.
+
+**Drive:** -24 to +24 dB (was 0 to +36), 0 dB at the centre, as Bitwig's own drive knobs. A -6 dB signal reaches 3 %
+along the curve at -24 dB, the end at +6 dB; a -18 dB signal the end at +18 dB. Presets keep their dB values.
+
+**The noise, found with a debug build that logs the curve choice per sample:**
+1. *The pass straddling a table change was kept.* Bitwig switches the table mid-pass, so the first pass after a change
+   holds the old table's first part and the new one's rest: a curve with a break. It was detected as a change, but
+   swapped in and played alone for up to 0.1 s. Now that pass is dropped (still stale until read again).
+2. *Distant new steps blended.* With few new steps read, Position between steps 73 and 125 played a blend of two very
+   different folds. Current steps are blended only within 16 steps (ref.SPAN); else the stale pair plays.
+3. *The walk took 11 s to cover a new table.* It now goes coarse to fine (the 7 bits of the walk counter reversed:
+   0, 64, 32, 96, ...): a step every 16 within 0.7 s, every 8 within 1.4 s. A sweep right after a change now matches
+   the new table (curve error median 0.000, was 0.057).
+
+Tests: `loadclick` now compares with the new table within ref.NEAR steps of Position too (a near step read where
+Position was stands in for up to 0.1 s: a timbre lag, not a click); results +5.7, -1.2, +0.8 dB. test_dsp's "still"
+check moved from 0.2 to 0.3 s (the dropped pass costs one window). All tests pass. C build at 4x: 18 ms per second.
+
+**Live test 6 re-test (2026-12-16): passed.** "The pops are gone and drive feels right now."

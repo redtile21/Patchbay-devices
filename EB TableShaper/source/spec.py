@@ -7,7 +7,7 @@ SPEC = {
     "keywords": "elodea blackstar EB tableshaper wavetable waveshaper shaper distortion fold saturation morph",
     "decimals": [
         ("Position", "POSITION", 0.0, 1.0, 0.0, 1, "Where in the wavetable: the frame here is the shaping curve", "position"),
-        ("Drive", "DRIVE", 0.0, 36.0, 0.0, 1, "Gain into the curve, in dB: pushes the signal further along it", "drive"),
+        ("Drive", "DRIVE", -24.0, 24.0, 0.0, 1, "Gain into the curve, in dB: pushes the signal further along it", "drive"),
         ("Bias", "BIAS", -1.0, 1.0, 0.0, 2, "Shifts the signal along the curve: asymmetry, even harmonics", "bias"),
         ("Spread", "SPREAD", -0.5, 0.5, 0.0, 1, "The right channel reads the table at Position + Spread: stereo shaping", "spread"),
         ("Tone", "TONE", -6.0, 6.0, 0.0, 1, "Tilt around 1 kHz before the curve, undone after: brighter or darker distortion, the same clean sound", "tone"),

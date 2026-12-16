@@ -57,8 +57,9 @@ def path(tag, q, ch, src, shaped, ind):
     return code, samples[0], prefixes, sstate
 
 
-def adaa_seq(args):
-    """The shaper: Drive and Bias, then ADAA2 of the curve (ad2) over this input and the two before it."""
+def adaa_seq(args, old, share):
+    """The shaper: Drive and Bias, then ADAA2 of the curve (ad2) over this input and the two before it; while the
+    channel's curve is crossfading (share > 0), blended with ADAA2 of the old curve (`old`: its buffers and weight)."""
     def f(samples, pfx, ind):
         code, outs = "", []
         hist = [f"{pfx}p2", f"{pfx}p1"]           # the inputs before this block, oldest first
@@ -66,6 +67,8 @@ def adaa_seq(args):
             u = f"{pfx}u{i}"
             code += f"{ind}f32 {u} = {v} * gain + bs;\n"
             code += f"{ind}f32 {pfx}y{i} = ad2({u}, {hist[-1]}, {hist[-2]}, {args});\n"
+            code += (f"{ind}if ({share} > 0.0)\n{ind}{{\n{ind}    {pfx}y{i} = {pfx}y{i} + {share} * "
+                     f"(ad2({u}, {hist[-1]}, {hist[-2]}, {old}) - {pfx}y{i});\n{ind}}}\n")
             hist.append(u)
             outs.append(f"{pfx}y{i}")
         code += f"{ind}{pfx}p2 = {hist[-2]};\n{ind}{pfx}p1 = {hist[-1]};\n"
@@ -209,8 +212,35 @@ component eb_tableshaper
     audio_outport f32<4> display;
     audio_outport f32<4> display2;
 
-    f32[262144] cache;
-    f64[262144] gcum;     // each step's running second integral (64-bit: ADAA2 divides differences of it twice)
+    // The cache: 130 buffers of 2048 points; phys maps each of the 128 steps to the buffer that holds it. A step is
+    // read into a spare buffer and swapped in only when the whole pass has arrived, so the curve being played never
+    // changes point by point (half old, half new, ADAA2 popped at low levels: live test, 2026-12-16).
+    f32[266240] cache;
+    f64[266240] gcum;     // each buffer's running second integral (64-bit: ADAA2 divides differences of it twice)
+    i32[128] phys;
+    i32 spa = 128;        // the spare being written
+    i32 spb = 129;        // the other spare (the buffer last swapped out: still faded from for up to FADE samples)
+    // the crossfade when a channel's curve changes other than by Position moving smoothly (a new pass swapped in,
+    // a stand-in step replaced): from the old buffers and weight, over FADE samples
+    i32 pla = 0;
+    i32 plb = 0;
+    f32 plw = 0.0;
+    i32 pln = 1;
+    i32 ola = 0;
+    i32 olb = 0;
+    f32 olw = 0.0;
+    i32 oln = 1;
+    f32 lfade = 0.0;
+    i32 pra = 0;
+    i32 prb = 0;
+    f32 prw = 0.0;
+    i32 prn = 1;
+    i32 ora = 0;
+    i32 orb = 0;
+    f32 orw = 0.0;
+    i32 orn = 1;
+    f32 rfade = 0.0;
+    f32 fadelen = 720.0;
     f64 rfi = 0.0;        // the readout's running first integral (of the step being read)
     f64 pf = 0.0;         // prim's results: the curve, its integral, its second integral
     f64 pF = 0.0;
@@ -327,61 +357,114 @@ component eb_tableshaper
         ps1 = s1;
         pw = fpos - cast(s0, f32);
         pnone = 0;
-        if (valid[s0] < 0.5 || valid[s1] < 0.5)
+        // Steps read from the current table (valid 1) first: the pair around Position, else the nearest below and
+        // above (at most 16 steps apart), blended by distance, else the nearest on one side if within 8 steps. Only then the same with stale
+        // steps too (valid 0.6: the table before a change, until re-read), so a single new step far away never
+        // stands in alone (a burst on each table load: live test, 2026-12-16).
+        i32 found = 0;
+        if (valid[s0] > 0.9 && valid[s1] > 0.9)
         {
-            // (no && in a loop condition indexes valid[]: Nitro may not short-circuit)
-            i32 lo = -1;
-            i32 k = s0;
-            while (k >= 0)
+            found = 1;
+        }
+        f32 thr = 0.9;
+        i32 pass = 0;
+        while (pass < 2)
+        {
+            if (found == 0 && pass == 1 && valid[s0] > 0.5 && valid[s1] > 0.5)
             {
-                if (valid[k] > 0.5)
+                found = 1;
+            }
+            if (found == 0)
+            {
+                // (no && in a loop condition indexes valid[]: Nitro may not short-circuit)
+                i32 lo = -1;
+                i32 k = s0;
+                while (k >= 0)
                 {
-                    lo = k;
-                    k = -1;
+                    if (valid[k] > thr)
+                    {
+                        lo = k;
+                        k = -1;
+                    }
+                    k = k - 1;
                 }
-                k = k - 1;
-            }
-            i32 hi = 128;
-            k = s1;
-            while (k <= 127)
-            {
-                if (valid[k] > 0.5)
+                i32 hi = 128;
+                k = s1;
+                while (k <= 127)
                 {
-                    hi = k;
-                    k = 128;
+                    if (valid[k] > thr)
+                    {
+                        hi = k;
+                        k = 128;
+                    }
+                    k = k + 1;
                 }
-                k = k + 1;
-            }
-            if (lo >= 0 && hi <= 127 && hi > lo)
-            {
-                ps0 = lo;
-                ps1 = hi;
-                pw = (fpos - cast(lo, f32)) / cast(hi - lo, f32);
-            }
-            else
-            {
-                pw = 0.0;
-                if (lo >= 0)
+                // current steps far apart are not blended: two distant steps of a new table (different fold
+                // counts) made a harsh sound neither table makes there (live test 6); the stale pair plays instead
+                i32 span = 16;
+                if (pass == 1)
+                {
+                    span = 128;
+                }
+                if (lo >= 0 && hi <= 127 && hi > lo && hi - lo <= span)
                 {
                     ps0 = lo;
+                    ps1 = hi;
+                    pw = (fpos - cast(lo, f32)) / cast(hi - lo, f32);
+                    found = 1;
                 }
                 else
                 {
-                    if (hi <= 127)
+                    // a current step on one side only: used alone if it's near (within NEAR steps: Position moving
+                    // faster than the near steps are read), else stale steps are tried first
+                    if (pass == 0)
                     {
-                        ps0 = hi;
-                    }
-                    else
-                    {
-                        ps0 = laststep;
-                        if (haslast == 0)
+                        if (lo >= 0 && s0 - lo <= 8)
                         {
-                            pnone = 1;
+                            ps0 = lo;
+                            ps1 = lo;
+                            pw = 0.0;
+                            found = 1;
+                        }
+                        else
+                        {
+                            if (hi <= 127 && hi - s1 <= 8)
+                            {
+                                ps0 = hi;
+                                ps1 = hi;
+                                pw = 0.0;
+                                found = 1;
+                            }
                         }
                     }
+                    if (pass == 1)
+                    {
+                        pw = 0.0;
+                        if (lo >= 0)
+                        {
+                            ps0 = lo;
+                        }
+                        else
+                        {
+                            if (hi <= 127)
+                            {
+                                ps0 = hi;
+                            }
+                            else
+                            {
+                                ps0 = laststep;
+                                if (haslast == 0)
+                                {
+                                    pnone = 1;
+                                }
+                            }
+                        }
+                        ps1 = ps0;
+                    }
                 }
-                ps1 = ps0;
             }
+            thr = 0.5;
+            pass = pass + 1;
         }
     }
 
@@ -529,7 +612,7 @@ component eb_tableshaper
         f32 din = drive;
         f32 bin = bias;
         f32 spin = spread;
-        f32 toin = tone;
+        f32 toin = 0.0 - tone;    // positive Tone: highs cut before the curve, lifted after (ref.tilt_gains)
         bool agon = autogain;
         f32 t = table;
         f32<2> sy = sync;
@@ -544,6 +627,19 @@ component eb_tableshaper
                 valid[j] = 0.0;
                 j = j + 1;
             }
+            i32 pj0 = 0;
+            while (pj0 < 128)
+            {
+                phys[pj0] = pj0;
+                pj0 = pj0 + 1;
+            }
+            spa = 128;
+            spb = 129;
+            pln = 1;
+            prn = 1;
+            lfade = 0.0;
+            rfade = 0.0;
+            fadelen = floor(0.015 * sr);
             haslast = 0;
             rcount = 0;
             rstep = -1;
@@ -553,7 +649,7 @@ component eb_tableshaper
             spr = bound(spin, -0.5, 0.5);
             spr1 = spr;
             spr2 = spr;
-            dsm = bound(din, 0.0, 36.0);
+            dsm = bound(din, -24.0, 24.0);
             dsm1 = dsm;
             dsm2 = dsm;
             bsm = bound(bin, -1.0, 1.0);
@@ -607,16 +703,87 @@ component eb_tableshaper
         spr2 = spr2 + posa * (spr1 - spr2);
         spr = spr + posa * (spr2 - spr);
         pick(pos);
-        i32 la = ps0;
-        i32 lb = ps1;
+        i32 la = phys[ps0];
+        i32 lb = phys[ps1];
         f32 lw = pw;
         i32 ln = pnone;
         pick(bound(pos + spr, 0.0, 1.0));
-        i32 ra = ps0;
-        i32 rb = ps1;
+        i32 ra = phys[ps0];
+        i32 rb = phys[ps1];
         f32 rw = pw;
         i32 rn = pnone;
-        dsm1 = dsm1 + posa * (bound(din, 0.0, 36.0) - dsm1);
+        // a curve change other than Position moving across a step: crossfade from the old selection
+        i32 ldisc = 0;
+        if (ln != pln)
+        {
+            ldisc = 1;
+        }
+        if (ln == 0 && pln == 0 && (la != pla || lb != plb))
+        {
+            ldisc = 1;
+            if (la == plb && plw > 0.9 && lw < 0.1)
+            {
+                ldisc = 0;
+            }
+            if (lb == pla && plw < 0.1 && lw > 0.9)
+            {
+                ldisc = 0;
+            }
+        }
+        if (ldisc == 1)
+        {
+            ola = pla;
+            olb = plb;
+            olw = plw;
+            oln = pln;
+            lfade = fadelen;
+        }
+        pla = la;
+        plb = lb;
+        plw = lw;
+        pln = ln;
+        i32 rdisc = 0;
+        if (rn != prn)
+        {
+            rdisc = 1;
+        }
+        if (rn == 0 && prn == 0 && (ra != pra || rb != prb))
+        {
+            rdisc = 1;
+            if (ra == prb && prw > 0.9 && rw < 0.1)
+            {
+                rdisc = 0;
+            }
+            if (rb == pra && prw < 0.1 && rw > 0.9)
+            {
+                rdisc = 0;
+            }
+        }
+        if (rdisc == 1)
+        {
+            ora = pra;
+            orb = prb;
+            orw = prw;
+            orn = prn;
+            rfade = fadelen;
+        }
+        pra = ra;
+        prb = rb;
+        prw = rw;
+        prn = rn;
+        f32 lfg = 0.0;          // the old curve's share, 1 to 0
+        if (lfade > 0.0)
+        {
+            lfg = lfade / fadelen;
+            lfade = lfade - 1.0;
+        }
+        f32 rfg = 0.0;
+        if (rfade > 0.0)
+        {
+            rfg = rfade / fadelen;
+            rfade = rfade - 1.0;
+        }
+        dsm1 = dsm1 + posa * (bound(din, -24.0, 24.0) - dsm1);
         dsm2 = dsm2 + posa * (dsm1 - dsm2);
         dsm = dsm + posa * (dsm2 - dsm);
         bsm1 = bsm1 + posa * (bound(bin, -1.0, 1.0) - bsm1);
@@ -782,12 +949,13 @@ READOUT = """        // ---- readout: point m - 8 of step `step` (ref.Reader.tic
             {
                 rcount = rcount + 1;
             }
-            i32 ci = step * 2048 + pj;
-            f32 old = cache[ci];
+            i32 pbi = phys[step] * 2048 + pj;     // the step as played now
+            i32 ci = spa * 2048 + pj;             // the spare this pass goes into
+            f32 old = cache[pbi];
             dz = fmax(dz, fabs(old - t));
             if (pj < 2047)
             {
-                dn = fmax(dn, fabs(cache[ci + 1] - t));
+                dn = fmax(dn, fabs(cache[pbi + 1] - t));
             }
             if (pj == 0)
             {
@@ -813,18 +981,51 @@ READOUT = """        // ---- readout: point m - 8 of step `step` (ref.Reader.tic
             }
             if (pj == 2047 && rcount == 2048)
             {
-                if (valid[step] > 0.5 && fmin(dz, fmin(dn, dv)) > 0.01)
+                // swap the pass in, unless the step is read and this is the same (dz tiny) or the same table a
+                // sample off (the LFO answering late on one pass and not another: swapping that in moves every
+                // step of a staircase by a point)
+                // valid: 0 unread, 0.6 stale (the table before a change: played until re-read, so a new table
+                // comes in step by step, each crossfaded, rather than through a far stand-in), 1 read
+                i32 commit = 1;
+                i32 keep = 1;
+                if (valid[step] > 0.9)
                 {
-                    i32 vj = 0;
-                    while (vj < 128)
+                    if (dz <= 0.000001)
                     {
-                        valid[vj] = 0.0;
-                        vj = vj + 1;
+                        commit = 0;
+                    }
+                    if (dz > 0.01 && fmin(dn, dv) <= 0.01)
+                    {
+                        commit = 0;
+                    }
+                    if (fmin(dz, fmin(dn, dv)) > 0.01)
+                    {
+                        i32 vj = 0;
+                        while (vj < 128)
+                        {
+                            valid[vj] = fmin(valid[vj], 0.6);
+                            vj = vj + 1;
+                        }
+                        // a new table: this pass may have begun on the old one (Bitwig switches mid-pass), its
+                        // curve half old, half new with a break between: dropped (a harsh noise for up to 0.1 s
+                        // after loading, live test 6). The step stays stale until read again.
+                        commit = 0;
+                        keep = 0;
                     }
                 }
-                valid[step] = 1.0;
-                laststep = step;
-                haslast = 1;
+                if (commit == 1)
+                {
+                    i32 freed = phys[step];
+                    phys[step] = spa;
+                    spa = spb;
+                    spb = freed;
+                }
+                if (keep == 1)
+                {
+                    valid[step] = 1.0;
+                    laststep = step;
+                    haslast = 1;
+                }
             }
         }
 
@@ -995,7 +1196,8 @@ def tile_shader(t):
 
 
 def main():
-    shaped = {"l": adaa_seq("la, lb, lw, ln"), "r": adaa_seq("ra, rb, rw, rn")}
+    shaped = {"l": adaa_seq("la, lb, lw, ln", "ola, olb, olw, oln", "lfg"),
+              "r": adaa_seq("ra, rb, rw, rn", "ora, orb, orw, orn", "rfg")}
     decl, funcs, body = paths("s", ("vl", "vr"), lambda ch: shaped[ch])
     shaper = (SHAPER.replace("@STATES@", decl).replace("@Q@", qstate("s")).replace("@FUNCS@", funcs)
               .replace("@SWITCH@", switch("s")).replace("@PATHS@", body).replace("@FADE@", fade("s", "yl", "yr"))

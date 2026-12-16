@@ -33,7 +33,7 @@ See [DESIGN.md](DESIGN.md).
 | --- | --- |
 | Wavetable | The table the curves come from, in Bitwig's 3D view. Click its name to browse, or **drop a `.wt` file on the view** (dropped anywhere else on the device, Bitwig makes a new Polymer from it). |
 | Position | Which frame of the table is the curve, 0-100 %. The control to automate or modulate. |
-| Drive | Gain into the curve, 0 to +36 dB: the signal reaches further along it. |
+| Drive | Gain into the curve, −24 to +24 dB (0 dB at the centre): down keeps the signal in the curve's gentle middle, up pushes it to the ends. |
 | Bias | Shifts the signal along the curve: asymmetry, even harmonics. The offset it makes is removed. |
 | Spread | The right channel reads the table at Position + Spread: different curves left and right. |
 | Tone | Tilts the signal around 1 kHz before the curve and back after: brighter or darker distortion. With a clean curve it changes nothing. |

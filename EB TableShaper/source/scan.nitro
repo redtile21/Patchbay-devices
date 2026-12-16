@@ -48,7 +48,18 @@ component eb_tableshaper_scan
                 {
                     walk = 0;
                 }
-                step = walk;
+                // coarse to fine: the walk's 7 bits reversed (0, 64, 32, 96, 16, ...), so after a table change the new
+                // table has a step every 16 within 8 walk windows (0.7 s), not only those passed so far (live test 6)
+                i32 wv = walk;
+                i32 rv = 0;
+                i32 bit = 0;
+                while (bit < 7)
+                {
+                    rv = rv * 2 + (wv - (wv / 2) * 2);
+                    wv = wv / 2;
+                    bit = bit + 1;
+                }
+                step = rv;
             }
             else
             {

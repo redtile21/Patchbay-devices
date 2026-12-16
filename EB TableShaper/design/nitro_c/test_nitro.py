@@ -20,6 +20,7 @@ SR = 48000.0
 LIB = ctypes.CDLL(str(HERE / "build" / "libts.dylib"))
 F32P = ctypes.POINTER(ctypes.c_float)
 SHAPERS = td.SHAPERS
+OUR = Path(__file__).resolve().parents[2] / "tables"     # our own tables (source/tables.py)
 FAILS = []
 KEYS = ("position", "drive", "bias", "spread", "tone", "mix", "output", "autogain", "quality")
 
@@ -163,6 +164,63 @@ def t_swap():
     check("swap: new table after 0.5 s", e < -60, f"vs ref.py (new table) {e:.1f} dB")
 
 
+
+def hf_bursts(y, sr=SR):
+    """Energy above 10 kHz in 2 ms blocks (a click is short and broadband)."""
+    Y = np.fft.rfft(y)
+    Y[np.fft.rfftfreq(len(y), 1 / sr) < 10000] = 0
+    h = np.fft.irfft(Y, len(y))
+    return np.array([np.mean(h[s:s + 96] ** 2) for s in range(0, len(h) - 96, 96)]) + 1e-20
+
+
+def t_jitter():
+    """The LFO late on some passes and not others, at random (Bitwig's may vary): a step re-read a point shifted is
+    not swapped in, so a staircase never jumps by a point. Music fading out through Bit Steps (the steep curve whose
+    tail popped in the live test, 2026-12-16): no worse than an LFO always a sample late."""
+    if not OUR.exists():
+        print("  skip  jitter")
+        return
+    n = int(4 * SR)
+    env = np.exp(-np.arange(n) / SR * 3.0)
+    x = np.concatenate([music(2.0)] * 2)[:n]
+    x = x / np.max(np.abs(x)) * 0.5 * env[:, None]
+    for name, pos, q in (("Bit Steps", 0.75, 2), ("Soft to Fold", 0.7, 1)):
+        fr = ref.read_wt(OUR / f"{name}.wt")
+        want, _, _ = model(ref.cache_from_frames(fr), x, warm=12 * 48000, position=pos, quality=q)
+        out, _ = device(fr, x, {"position": pos, "quality": q}, warm=12 * 48000, lat=2)
+        late_out, _ = device(fr, x, {"position": pos, "quality": q}, warm=12 * 48000, lat=1)
+        e2 = np.max(np.abs(out[:, 0] - want[:, 0]))
+        e1 = np.max(np.abs(late_out[:, 0] - want[:, 0]))
+        check(f"{name}: LFO late at random", e2 <= 1.25 * e1 + 1e-6,
+              f"worst error {td.db(e2):.1f} dB (always late {td.db(e1):.1f} dB)")
+
+
+def t_loadclick():
+    """A table loaded while music plays and Position sweeps (the live test's pops, 2026-12-16): the change is
+    crossfaded, every step swapped in whole and the pass that straddles the change dropped, so the high-frequency
+    bursts stay within 6 dB of the louder of the two tables' own (the new one within ref.NEAR steps of Position)."""
+    if not OUR.exists():
+        print("  skip  load click")
+        return
+    n = int(3 * SR)
+    x = np.concatenate([music(2.0)] * 2)[:n] * 0.5
+    p = np.tile(np.array([0.5, 6, 0, 0, 0, 1, 0, 1, 1], np.float32), (n, 1))
+    p[:, 0] = 0.3 + 0.3 * np.sin(2 * np.pi * 0.5 * np.arange(n) / SR)
+    for first, second in (("Tube Asym", "Sine Fold"), ("Soft to Fold", "Bit Steps"), ("Bit Steps", "Harmonic Morph")):
+        a, b = ref.read_wt(OUR / f"{first}.wt"), ref.read_wt(OUR / f"{second}.wt")
+        e = hf_bursts(device(a, x, p, frames2=b, swap=int(SR), warm=12 * 48000)[0][:, 0])
+        ea = hf_bursts(device(a, x, p, warm=12 * 48000)[0][:, 0])
+        # the new table as it is, and 8 steps either side (a near step read where Position was stands in alone for
+        # up to 0.1 s while Position moves: ref.NEAR)
+        eb = hf_bursts(device(b, x, p, warm=12 * 48000)[0][:, 0])
+        for off in (-ref.NEAR / 127, ref.NEAR / 127):
+            q = p.copy()
+            q[:, 0] = np.clip(q[:, 0] + off, 0, 1)
+            eb = np.maximum(eb, hf_bursts(device(b, x, q, warm=12 * 48000)[0][:, 0]))
+        k = int(SR) // 96
+        worst = 10 * np.log10(e[k - 5:k + 50].max() / max(ea[k - 5:k + 50].max(), eb[k - 5:k + 50].max()))
+        check(f"{first} -> {second}: load while playing", worst < 6.0, f"burst {worst:+.1f} dB vs the tables' own")
+
 def t_stress():
     """Every knob moving for 4 s on folds (Quality changing every 0.5 s), a table change half way: finite, under the safety's ceiling. And the time
     the C build takes per second of audio (a hint of the CPU cost, not Bitwig's)."""
@@ -198,7 +256,7 @@ def t_steps():
     worst = []
     for nm, fr in tables()[:3]:
         for q in range(3):
-            cols = {"position": td.stepped(0.1, 0.9, n), "drive": td.stepped(0.0, 30.0, n),
+            cols = {"position": td.stepped(0.1, 0.9, n), "drive": td.stepped(-24.0, 24.0, n),
                     "bias": td.stepped(-0.4, 0.4, n), "spread": td.stepped(0.0, 0.3, n), "tone": td.stepped(-6.0, 6.0, n)}
             p = {**ref.DEFAULTS, "quality": q, "autogain": False}
             arr = np.stack([cols[k] if k in cols else np.full(n, float(p[k])) for k in KEYS], 1)
@@ -306,7 +364,7 @@ def t_scope():
               f"within a code (worst {os_.max():.0f}), marker {gm[0].astype(int).tolist()} want {wm.astype(int).tolist()}")
 
 
-TESTS = {"ref": t_ref, "steps": t_steps, "clean": t_clean, "switch": t_switch, "late": t_late, "swap": t_swap, "stress": t_stress, "scope": t_scope}
+TESTS = {"ref": t_ref, "steps": t_steps, "clean": t_clean, "switch": t_switch, "late": t_late, "swap": t_swap, "jitter": t_jitter, "loadclick": t_loadclick, "stress": t_stress, "scope": t_scope}
 
 if __name__ == "__main__":
     which = sys.argv[1:] or ["all"]
