@@ -181,8 +181,24 @@ def test_jump():
             assert got < -70, got
     print("jump: OK")
 
+def test_steps():
+    """Output automated in 512-sample steps of 0.5 dB (-24 -> 0 dB): mix.nitro's smoothing (rev 12) turns each step
+    into a glide. Unsmoothed, the level jumped by the whole step in one sample."""
+    n = 48 * 512 + 4000
+    x = np.full((n, 2), 0.1)
+    pr = np.tile(np.array([0.0, 0.5, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0], np.float32), (n, 1))
+    pr[:, 5] = np.minimum(-24.0 + 0.5 * (np.arange(n) // 512), 0.0)
+    y, _ = device(saw_frames(), x, pr)
+    lvl = y[2000:, 0]
+    step = lvl.max() * (1 - 10 ** (-0.5 / 20))
+    worst = np.abs(np.diff(lvl)).max()
+    print(f"  steps: Output in 0.5 dB steps every 512 samples: largest change in one sample {worst / step:.3f} of a step")
+    assert worst < 0.05 * step
+    print("steps: OK")
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
-    for name in ("pass", "sweep", "jump", "ref"):
+    for name in ("pass", "sweep", "jump", "ref", "steps"):
         if which in (name, "all"):
             globals()["test_" + name]()

@@ -29,7 +29,7 @@ def main() -> int:
     output = (args.out or HERE / project["output"]["path"]).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     scan_src, filter_src, mix_src = project["sources"]["nitro"]
-    sksl, = project["sources"]["sksl"]
+    sksl, ground_sksl = project["sources"]["sksl"]
     with TemporaryDirectory(prefix="eb-wavefilter-", dir=output.parent) as temporary:
         staging = Path(temporary)
         bins = []
@@ -37,7 +37,8 @@ def main() -> int:
             compiled = staging / (name + "bin")
             compiler_profiles.compile_source(HERE / name, compiled, args.compiler_inputs)
             bins.append(compiled.read_bytes())
-        doc = (document(SPEC, project, bins[0], bins[1], bins[2], (HERE / sksl).read_text(encoding="utf-8")))
+        doc = (document(SPEC, project, bins[0], bins[1], bins[2], (HERE / sksl).read_text(encoding="utf-8"),
+                                (HERE / ground_sksl).read_text(encoding="utf-8")))
         source = staging / "device.json"
         source.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
         if args.json:

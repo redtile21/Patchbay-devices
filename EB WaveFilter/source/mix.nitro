@@ -12,13 +12,41 @@ component eb_wavefilter_mix
     f32[512] dl;
     f32[512] dr;
     i32 dw = 0;
+    i32 started = 0;
+    f32 m1 = 1.0;
+    f32 m2 = 1.0;
+    f32 m3 = 1.0;
+    f32 o1 = 0.0;
+    f32 o2 = 0.0;
+    f32 o3 = 0.0;
 
     process
     {
         f32<2> w = wet;
         f32<2> d = dry;
-        f32 mx = fmin(fmax(mix, 0.0), 1.0);
-        f32 og = exp(fmin(fmax(output, -24.0), 12.0) * 0.11512925464970229);
+        // Mix and Output (dB) through three 2 ms one-poles each: Bitwig sends automation in steps of 128-512
+        // samples, and unsmoothed they clicked (rev 12; EB TableShaper smooths its sound knobs the same way)
+        f32 wm = fmin(fmax(mix, 0.0), 1.0);
+        f32 wo = fmin(fmax(output, -24.0), 12.0);
+        if (started == 0)
+        {
+            started = 1;
+            m1 = wm;
+            m2 = wm;
+            m3 = wm;
+            o1 = wo;
+            o2 = wo;
+            o3 = wo;
+        }
+        f32 sa = 1.0 - exp(-1.0 / (0.002 * EC.samplerate));
+        m1 = m1 + sa * (wm - m1);
+        m2 = m2 + sa * (m1 - m2);
+        m3 = m3 + sa * (m2 - m3);
+        o1 = o1 + sa * (wo - o1);
+        o2 = o2 + sa * (o1 - o2);
+        o3 = o3 + sa * (o2 - o3);
+        f32 mx = m3;
+        f32 og = exp(o3 * 0.11512925464970229);
         dw = dw + 1;
         if (dw >= 512)
         {

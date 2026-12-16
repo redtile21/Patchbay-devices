@@ -57,7 +57,7 @@ KNOB_W, KNOB_H, KNOB_SIZE, KNOB_STYLE = 19, 15, 2, 2
 CAP = (9.3, 5.45, 3.9)
 
 
-def native_panel(spec, ref, backdrop_ref, knobs, toggles, choices, drawing_ref, spectrum, table_ref, position_ref, fx_ref):
+def native_panel(spec, ref, backdrop_ref, knobs, toggles, choices, drawing_ref, spectrum, table_ref, position_ref, fx_ref, ground_ref):
     from devices.common import metal_knob
     by_name = {d[0]: d for d in spec["decimals"]}
     tog = {t[0]: t for t in spec["toggles"]}
@@ -113,8 +113,14 @@ def native_panel(spec, ref, backdrop_ref, knobs, toggles, choices, drawing_ref, 
                                "help_id#10543": v("String", ""), "help_location#10546": v("Byte", 0),
                                "data_model#6220": drawing_ref})]
 
+    def ground(x, y, w, h):
+        # black under the table view and the display (rev 12, EB TableShaper): an opaque drawing; no F1 callout
+        return obj(5517, "", {**common(x, y, w, h), "tooltip_text#6867": v("String", ""),
+                              "help_id#10543": v("String", ""), "help_location#10546": v("Byte", 0),
+                              "data_model#6220": ground_ref})
+
     def table(x, y, w, h):
-        return [obj(3767, "wavetable_panel_item", {
+        return [ground(x, y, w, h), obj(3767, "wavetable_panel_item", {
             **common(x, y, w, h),
             "tooltip_text#6867": v("String", "The wavetable: click its name to browse, or drop a .wt file here. WigTable's Apply to Device loads here too"),
             "help_id#10543": v("String", "eb.wavefilter.table"), "help_location#10546": v("Byte", 0),
@@ -127,7 +133,7 @@ def native_panel(spec, ref, backdrop_ref, knobs, toggles, choices, drawing_ref, 
         # one F1 callout for the display: the response drawing's (an empty help ID keeps help_ids from adding one)
         spectrum["fields"]["help_id#10543"] = v("String", "")
         spectrum["fields"]["help_location#10546"] = v("Byte", 0)
-        return [spectrum, *drawing(x, y, w, h)]    # the response shader over the native spectrum
+        return [ground(x, y, w, h), spectrum, *drawing(x, y, w, h)]    # black, the native spectrum, the response shader
 
     def fx(x, y, w, h):
         return [obj(1704, "component_display_panel_item", {**common(x, y, w, h), "data_model#6220": fx_ref,
@@ -158,7 +164,7 @@ def native_panel(spec, ref, backdrop_ref, knobs, toggles, choices, drawing_ref, 
     return panel, exprs
 
 
-def document(spec, project, scan_bin, filter_bin, mix_bin, shader):
+def document(spec, project, scan_bin, filter_bin, mix_bin, shader, ground_shader):
     bindings = []
 
     def ref(target, *, list_entry=False):
@@ -284,6 +290,23 @@ def document(spec, project, scan_bin, filter_bin, mix_bin, shader):
     # The x range is in MIDI notes (x_domain 2), not Hz: 20 Hz - 20 kHz. Hz values here (20, 20000) put the axis at
     # an infinite frequency, and Bitwig's tick loop for it never ends: the GUI froze on insert (first live test).
     spectrum = u.spectrum_display(ref(analyser), (15.486821, 135.076232), (-84.0, -6.0))
+    # purple spectrum (rev 12): Bitwig's display colours (bitwig.jar Lpr, 6.1.10) store RED 0, ORANGE 1, YELLOW 2,
+    # GREEN 3, BLUE 4, PURPLE 5, WHITE 6, BLACK 7, LIGHT_GREY 8, LIME 9 ...
+    def recolour(o):
+        if isinstance(o, dict):
+            if o.get("class_id") == 1852:
+                o["fields"]["color#6577"] = v("Byte", 5)
+                return 1
+            return sum(recolour(x) for x in o.values())
+        if isinstance(o, list):
+            return sum(recolour(x) for x in o)
+        return 0
+    assert recolour(spectrum) == 1, "no spectrum item to colour"
+    ground = obj(5512, "", {
+        "settings#6194": u.settings([connection() for _ in range(9)]),
+        "channel_count#607": v("Byte", 0), "name#374": v("String", ""),
+        "prevent_parent_from_sleeping#11002": v("Bool", False),
+        "preset_identifier#701": v("String", "GROUND"), "#16316": v("WideString", ground_shader)})
 
     output_proxy = u.proxy(output=True)
     output_proxy["fields"]["settings#6194"] = u.settings([wire(latency, 0)])
@@ -299,11 +322,11 @@ def document(spec, project, scan_bin, filter_bin, mix_bin, shader):
     panel, expressions = native_panel(spec, ref, ref(backdrop), {d[0]: ref(a) for d, a in zip(spec["decimals"], decs)},
                                       {t[0]: ref(a) for t, a in zip(spec["toggles"], tgs)},
                                       {c[0]: ref(a) for c, a in zip(spec["choices"], chs)},
-                                      ref(drawing), spectrum, ref(table), ref(by_id["POSITION"]), ref(fx))
+                                      ref(drawing), spectrum, ref(table), ref(by_id["POSITION"]), ref(fx), ref(ground))
 
     identity = project["identity"]
     children = [backdrop, audio_source, compensation, *decs, *tgs, *chs, scan, table, dsp, boundary, fx, dry_path, mixer, latency,
-                drawing, analyser]
+                drawing, analyser, ground]
     body = obj(151, "device_contents", {
         "child_components#173": v("ObjectList", u.owned(*children)),
         "panels#6213": v("ObjectList", u.owned(panel)),
@@ -329,6 +352,18 @@ def document(spec, project, scan_bin, filter_bin, mix_bin, shader):
                           "object_offset": 0, "resources_offset": 0, "flags": 0},
                           "metadata": u.metadata(project, revision), "body": body, "meta_nonce": "0" * 32, "body_nonce": "0" * 32},
                          project["name"].replace("EB ", "").replace("-", "").lower())
+
+    def quiet_grounds(o):     # help_ids gives the black ground drawings an ID of their own: they need no callout
+        if isinstance(o, dict):
+            f = o.get("fields", {})
+            if f.get("help_id#10543", {}).get("value") == "eb.wavefilter.ground":
+                f["help_id#10543"] = v("String", "")
+            for x in o.values():
+                quiet_grounds(x)
+        elif isinstance(o, list):
+            for x in o:
+                quiet_grounds(x)
+    quiet_grounds(panel)
     callout_sides(panel, spec["panel"]["width"])
     return doc
 

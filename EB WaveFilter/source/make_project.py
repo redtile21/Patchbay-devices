@@ -9,7 +9,7 @@ project = {
     "target": {"bitwigVersion": "6.1.10", "platform": "macos-arm64"},
     "identity": {"uuid": meta.UUID, "creator": "Elodea Blackstar", "category": "Audio FX"},
     "presentation": {"type": "audio-fx", "description": meta.DESCRIPTION},
-    "sources": {"nitro": ["scan.nitro", "wavefilter.nitro", "mix.nitro"], "sksl": ["panel.sksl"]},
+    "sources": {"nitro": ["scan.nitro", "wavefilter.nitro", "mix.nitro"], "sksl": ["panel.sksl", "ground.sksl"]},
     "adapter": {"type": "external-builder", "argv": ["python", "{workspace}/build.py", "--out", "{output}"]},
     "output": {"path": f"build/macos-6.1.10/{meta.NAME}.bwdevice", "libraryPath": f"{meta.NAME}.bwdevice"},
     "preflight": {"profile": "source-document", "recallSafety": {"canary": "magic", "arrays": [

@@ -871,3 +871,45 @@ the 3D table view, an FX slot.
   Bitwig wouldn't start). Split into an ENTRY hook that keeps the key in a ThreadLocal and a return wrapper that reads
   it: `PREPARE_OK` with all 15 of the Launcher's enabled mods (checked on a copy of the install). Installed by hand into
   the Launcher's install. Worth offering the fix upstream.
+
+## Rev 12: lessons from EB TableShaper, and its look (2026-12-16)
+
+EB TableShaper's DSP work is mostly against aliasing in a nonlinear curve (oversampling, Quality, ADAA, steeper
+half-bands, DC blocker, a scan window that doesn't wrap): none of it applies to a linear filter. Three things did:
+
+- **Safety knee +6 dBFS** (was −6 dBFS). The old tanh coloured every clean signal above −6 dBFS, which resonant
+  presets and Auto Gain reach easily. Now TableShaper's: untouched to +6 dBFS, then KNEE + KNEE tanh((|v| − KNEE) /
+  KNEE) towards +12 dBFS, slope 1 at the knee. `test_dsp.py headroom`: a flat table passes 0 and +5.5 dBFS sines as the
+  input delayed (−101 dB); `levels` unchanged.
+- **Cutoff smoothing: three 4 ms one-poles on its log** (was one of 3 ms; `ref.F_POLES`, `F_TIME`). A saw at 110 Hz
+  through LP-BP-HP 12dB, Cutoff 300 Hz → 3 kHz in 0.5 s, energy off the harmonics (TableShaper's measure):
+
+  | Smoothing | smooth sweep | 512-sample steps | 128-sample steps | follows to (−3 dB) |
+  |---|---|---|---|---|
+  | 1 × 3 ms (rev 11) | −64.5 dB | −52.0 dB | −64.1 dB | 53 Hz |
+  | 3 × 2 ms | −64.5 | −56.8 | −64.5 | 41 Hz |
+  | 3 × 4 ms (rev 12) | −64.6 | −63.8 | −64.6 | 20 Hz |
+  | 3 × 7 ms (TableShaper) | −64.6 | −64.6 | −64.7 | 12 Hz |
+
+  About 9 ms more lag on an octave handover than rev 7's 3 ms.
+- **Mix and Output smoothed** (found comparing; TableShaper has the same gap): three 2 ms one-poles each in
+  mix.nitro, and in `ref.py`. `test_nitro.py steps`: Output in 0.5 dB steps every 512 samples, the largest one-sample
+  change is 0.003 of a step (it was the whole step).
+
+**Look** (TableShaper's): black under the 3D table view and under the response display (`ground.sksl`, one opaque
+drawing, `GROUND`, shown by two panel items; their help IDs are cleared after help_ids); the response curve a white
+line with a faint glow and no fill, the 0 dB line dark grey (0.22); Bitwig's spectrum of the output purple
+(`color#6577` 5: the display colour enum `Lpr` in 6.1.10 stores RED 0, ORANGE 1, YELLOW 2, GREEN 3, BLUE 4, PURPLE 5,
+WHITE 6, BLACK 7 by id). Unproven: whether the native display paints its own grey over the black (its brightness 3 is
+`DISPLAY`; the enum `SmY` has no transparent value), and whether 5 is purple (the id) rather than the 6th entry.
+
+Checks: `test_dsp.py all`, `test_nitro.py all` (pass, sweep, jump, ref −73…−97 dB as before, steps) pass;
+`check_calls`, `check_locals` OK; `BUILD_OK`; preflight PASS (NITRO007, NITRO026 advisory as before).
+
+**Live test (rev 12):** the black grounds and the purple spectrum (colour 5 is PURPLE) showed, but the curve was still
+yellow with its fill. A preset carries its own copy of the device's drawings, shaders included, and Bitwig uses the
+preset's for the drawings it has (PANEL_DRAWING: rev 10's yellow) and the device's for new ones (GROUND). Every
+preset, and the Init default, came from the rev 10 template. The user saved a new Init from a fresh rev 12 device
+(the default moved aside meanwhile); `presets/templates/Init.bwpreset` is that, and the five presets are rebuilt from
+it. So: **any change to a shader needs a new template and rebuilt presets** (RELEASING.md's step 3 says so for panel
+changes). Also seen: two "failed to compile skia shader: missing 'main' function" per insert with the old presets.
