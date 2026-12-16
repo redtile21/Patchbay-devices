@@ -6,8 +6,8 @@ response, and **Position** morphs from frame to frame. Its factory table morphs 
 other table (a factory one, a `.wt`, a WigTable table, or a Serum or Vital WAV) and the filter takes its shape.
 Native (Nitro) Audio FX device, loaded with Patchbay's **Nitro Devices** framework.
 
-Version 0.9.0, built for Bitwig Studio 6.1.10 and tested on macOS. Install it with Patchbay Launcher from
-`redtile21/Patchbay-devices`, or by hand from [EB-WaveFilter-0.9.0.zip](../releases/EB-WaveFilter-0.9.0.zip) (see the
+Version 0.9.1, built for Bitwig Studio 6.1.10 and tested on macOS. Install it with Patchbay Launcher from
+`redtile21/Patchbay-devices`, or by hand from [EB-WaveFilter-0.9.1.zip](../releases/EB-WaveFilter-0.9.1.zip) (see the
 [repository README](../README.md#installing)).
 
 ## Installing
@@ -28,6 +28,11 @@ Version 0.9.0, built for Bitwig Studio 6.1.10 and tested on macOS. Install it wi
    `Devices` folder has both. The Launcher downloads only the device, so with the Launcher copy the file from
    [Bitwig-6.1.10](../Bitwig-6.1.10) next to it yourself. Without the mod or the file the device works the same; F1
    shows only the controls' names.
+
+**New in 0.9.1:** black displays with the filter shape as a white line and the output spectrum in purple; cleaner
+loud signals (the safety limiter now starts at +6 dBFS, not -6 dBFS); no zipper noise when Cutoff, Mix or Output are
+automated. Coming from 0.9.0, install the presets again and save Init as the default again: the old ones bring the
+old display back.
 
 ## Controls
 
