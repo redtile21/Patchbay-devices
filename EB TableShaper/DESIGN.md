@@ -1,6 +1,6 @@
 # EB TableShaper: design
 
-Status: **0.1.0 release prepared** (2026-12-16; milestone 4 done, live tests 5–6 passed) (2026-12-16): our tables, nine presets (all load correctly in Bitwig), the README (see
+Status: **0.1.0 released** (2026-12-16, Patchbay-devices #6; milestone 4 done, live tests 5–6 passed) (2026-12-16): our tables, nine presets (all load correctly in Bitwig), the README (see
 "Milestone 4" at the end). Next: the 0.1.0 release (the ZIP, the repository README's rows). Milestone 3 (the display) passed its live test. The sound was signed off by measurement in live test 3's re-test.
 
 ## In one paragraph
