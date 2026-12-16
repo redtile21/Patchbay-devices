@@ -23,7 +23,8 @@
       "mix.nitro"
     ],
     "sksl": [
-      "panel.sksl"
+      "panel.sksl",
+      "ground.sksl"
     ]
   },
   "adapter": {

@@ -70,8 +70,9 @@ RHO_LO, RHO_HI = 1.03, 1.97   # switch engines when the ratio leaves this band
 REBUILD = 512     # samples between kernel rebuilds while parameters move
 FADE = 2 * B      # kernel crossfade, fast samples
 SWITCH_FADE = 256  # engine crossfade, samples
-F_TIME = 0.003    # Frequency smoothing (on its log), seconds
-KNEE = 0.5        # safety saturator: exact tanh above -6 dBFS
+F_TIME = 0.004    # Frequency smoothing (on its log), seconds per one-pole (rev 12; was one of 3 ms)
+F_POLES = 3       # one-poles in a row: no zipper on automation in 512-sample steps, follows to about 20 Hz
+KNEE = 2.0        # safety saturator: untouched to +6 dBFS, then tanh towards +12 dBFS (EB TableShaper's; was -6 dBFS)
 AG_TIME = 0.3     # auto gain: RMS followers, seconds
 AG_TOP = 10 ** (24 / 20)
 NB = 30           # display: values at 1/3-octave centres
@@ -433,6 +434,8 @@ class WaveFilter:
         self.pout = 1e-9
         self.agc = 1 - math.exp(-1 / (AG_TIME * sr))
         self.fa = 1 - math.exp(-1 / (F_TIME * sr))
+        self.ma = 1 - math.exp(-1 / (0.002 * sr))   # Mix and Output smoothing
+        self.mo = None
 
     # -- readout --
     def read(self, t: float, step: int, m: int):
@@ -505,7 +508,14 @@ class WaveFilter:
         self.xring[:, n % self.xring.shape[1]] = x
         self.dry[:, n % self.dry.shape[1]] = x
         lf = math.log(freq_hz(p["freq"]))
-        self.logF = lf if self.logF is None else self.logF + self.fa * (lf - self.logF)
+        if self.logF is None:
+            self.lfs = [lf] * F_POLES
+        else:
+            v = lf
+            for i in range(F_POLES):
+                self.lfs[i] += self.fa * (v - self.lfs[i])
+                v = self.lfs[i]
+        self.logF = self.lfs[-1]
         F = math.exp(self.logF)
         self.F = F
         if self.eng is None:
@@ -540,16 +550,27 @@ class WaveFilter:
             self.pout += self.agc * (0.5 * (wet[0] * wet[0] + wet[1] * wet[1]) - self.pout)
             wet = wet * min(AG_TOP, math.sqrt(self.pin / max(self.pout, 1e-12)))
         wet = np.array([safety(v) for v in wet])
-        out = (1 - p["mix"]) * dry + p["mix"] * wet
-        return out * 10 ** (p["output"] / 20)
+        # Mix and Output (dB) through three 2 ms one-poles each, as mix.nitro (rev 12)
+        wm, wo = min(max(p["mix"], 0.0), 1.0), min(max(p["output"], -24.0), 12.0)
+        if self.mo is None:
+            self.mo = [[wm] * 3, [wo] * 3]
+        for ch, v in zip(self.mo, (wm, wo)):
+            for i in range(3):
+                ch[i] += self.ma * (v - ch[i])
+                v = ch[i]
+        mx, og = self.mo[0][2], self.mo[1][2]
+        out = (1 - mx) * dry + mx * wet
+        return out * 10 ** (og / 20)
 
 
 def safety(v: float) -> float:
+    """Catches only runaway levels: v up to KNEE (+6 dBFS) unchanged, above it KNEE + KNEE tanh((|v| - KNEE) / KNEE),
+    which leaves the knee at slope 1 and stays under 2 KNEE (+12 dBFS)."""
     a = abs(v)
     if a <= KNEE:
         return v
-    e = math.exp(2 * min((a - KNEE) / (1 - KNEE), 10.0))
-    return math.copysign(KNEE + (1 - KNEE) * (e - 1) / (e + 1), v)
+    e = math.exp(min((a - KNEE) * (2.0 / KNEE), 20.0))
+    return math.copysign(KNEE + KNEE * (e - 1) / (e + 1), v)
 
 
 

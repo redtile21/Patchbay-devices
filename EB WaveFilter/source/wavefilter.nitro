@@ -193,6 +193,8 @@ component eb_wavefilter
 
     // ---- level, display
     f32 lgf = 0.0;
+    f32 lga = 0.0;        // Cutoff smoothing: three 4 ms one-poles on its log, lga -> lgb -> lgf
+    f32 lgb = 0.0;
     f32 pin = 0.000000001;
     f32 pout = 0.000000001;
     f32 dsl = 0.0;
@@ -208,16 +210,16 @@ component eb_wavefilter
         return fmax(lo, fmin(hi, v));
     }
 
-    // exact tanh soft limit above -6 dBFS
+    // safety: untouched to +6 dBFS, then tanh towards +12 dBFS (EB TableShaper's; rev 11 bent from -6 dBFS)
     f32 safety(f32 v)
     {
         f32 a = fabs(v);
-        if (a <= 0.5)
+        if (a <= 2.0)
         {
             return v;
         }
-        f32 e = exp(2.0 * fmin((a - 0.5) * 2.0, 10.0));
-        f32 r = 0.5 + 0.5 * (e - 1.0) / (e + 1.0);
+        f32 e = exp(fmin(a - 2.0, 20.0));
+        f32 r = 2.0 + 2.0 * (e - 1.0) / (e + 1.0);
         if (v < 0.0)
         {
             return 0.0 - r;
@@ -2033,6 +2035,8 @@ component eb_wavefilter
             pin = 0.000000001;
             pout = 0.000000001;
             lgf = lfin;
+            lga = lfin;
+            lgb = lfin;
         }
 
         // ---- readout: one stored point of the table per sample. A step counts as read only if all 2048 of its
@@ -2171,7 +2175,12 @@ component eb_wavefilter
                 e0 = e0 + 1;
             }
             f32 lf = lfin;
-            lgf = lgf + (1.0 - exp(-1.0 / (0.003 * sr))) * (lf - lgf);
+            // three 4 ms one-poles (rev 12; was one of 3 ms): on automation in 512-sample steps the single pole's
+            // kinks left a zipper 12 dB above a smooth sweep; three of 4 ms leave 0.8 dB and follow to about 20 Hz
+            f32 fsa = 1.0 - exp(-1.0 / (0.004 * sr));
+            lga = lga + fsa * (lf - lga);
+            lgb = lgb + fsa * (lga - lgb);
+            lgf = lgf + fsa * (lgb - lgf);
             f32 fq = exp(lgf);
 
             // ---- the parameters wanted

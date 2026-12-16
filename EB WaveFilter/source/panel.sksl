@@ -2,7 +2,8 @@
 // audioLow.x: (freq code * 64 + code 0) * 64 + code 1, over 2^24 (freq: log 1 Hz..1 kHz, 0..2047)
 // audioLow.yzw, audioMedium.xyzw: codes 2-29, four 6-bit codes per float ((24 - dB) / 2: +24..-102 dB), over 2^24
 // Draws the filter's curve (a smooth line through its dB at the 30 1/3-octave centres) on a log 20 Hz - 20 kHz axis
-// over Bitwig's spectrum of the output and a faint 0 dB line (the Cutoff knob shows the Hz; rev 8).
+// over Bitwig's spectrum of the output and a faint 0 dB line (the Cutoff knob shows the Hz; rev 8). Rev 12: white
+// line on black, purple spectrum (EB TableShaper's look).
 // Glyph helpers from EB Enhance's panel.sksl.
 uniform float4 audioLow;
 uniform float4 audioMedium;
@@ -188,13 +189,19 @@ half4 main(float2 fragCoord) {
         ylo = min(ylo, yc);
         yhi = max(yhi, yc);
     }
-    float3 yellow = float3(.98, .84, .36);
-    float3 blue = float3(.42, .74, .95);
+    // rev 12, EB TableShaper's look: on black (a ground drawing under the display), the curve as a white line with a
+    // faint glow and no fill, the 0 dB line in dark grey; Bitwig's spectrum of the output shows purple underneath
+    float py = 96. / iResolution.y;
+    float dl = max(max(ylo - p.y, p.y - yhi), 0.) / py;      // distance to the curve, in pixels
     float3 col = float3(0.);
     float a = 0.;
-    if (abs(p.y - Z) < .35) { col = float3(.55, .58, .62); a = .35; }
-    if (p.y > ylo && p.y < B) { col = yellow; a = max(a, .16); }
-    float dl = max(max(ylo - p.y, p.y - yhi), 0.);
-    if (dl < 1.1 && p.y < B + 1.) { col = yellow; a = max(a, 1. - smoothstep(.5, 1.1, dl)); }
+    if (p.y < B + 1.) {
+        float line = clamp(1.6 - dl, 0., 1.);
+        float glow = clamp(1. - dl / 5., 0., 1.) * .07;
+        a = max(line, glow);
+        col = float3(1.);
+    }
+    float z = clamp(.8 - abs(p.y - Z) / py, 0., 1.);
+    if (z > a) { col = float3(.22); a = z; }
     return half4(half3(col * a), half(a));
 }

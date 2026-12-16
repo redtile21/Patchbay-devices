@@ -294,10 +294,31 @@ def levels():
               f"{db(np.abs(ys[tail]).max()):+.1f} dBFS")
 
 
+def headroom():
+    """The safety saturator leaves everything up to +6 dBFS alone (rev 12; it was -6 dBFS, colouring loud clean
+    signals): a flat table passes a 0 dBFS and a +5.5 dBFS sine as the input delayed, and only runaway levels bend."""
+    D = ref.latency(SR)
+    n = 9000
+    t = np.arange(n) / SR
+    res = []
+    for lvl in (0.0, 5.5):
+        a = 10 ** (lvl / 20)
+        s = a * np.sin(2 * np.pi * 220.0 * t)
+        x = np.stack([s, s], 1)
+        y = drive(prefilled(saw_mid()), x, params(freq=knob(10.0)))
+        u, v = y[D + 600:], x[600:n - D]
+        res.append((lvl, db(np.sqrt(np.mean((u - v) ** 2))) - db(np.sqrt(np.mean(v ** 2)))))
+    knee = [ref.safety(v) for v in (1.99, 2.0, 2.01, 3.0, 8.0, 100.0)]
+    print("headroom: flat table, sine vs input delayed: " + ", ".join(f"{l:+.1f} dBFS {e:.1f} dB" for l, e in res)
+          + "; safety(1.99, 2, 2.01, 3, 8, 100) = " + ", ".join(f"{k:.4f}" for k in knee))
+    assert all(e < -50 for _, e in res)
+    assert knee[0] == 1.99 and abs(knee[2] - 2.01) < 1e-4 and knee[5] < 4.0 and knee[3] < 3.0
+
+
 params_cur = None
 
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
-    for name in ("readout", "swap", "stale", "passthrough", "flat", "onset", "morph", "response", "levels"):
+    for name in ("readout", "swap", "stale", "passthrough", "flat", "onset", "morph", "response", "levels", "headroom"):
         if which in (name, "all"):
             globals()[name]()

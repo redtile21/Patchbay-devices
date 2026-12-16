@@ -1,0 +1,5 @@
+// EB WaveFilter: black behind the 3D table view and the response display (rev 12, EB TableShaper's tablebg.sksl).
+// Being drawn continuously, it also keeps the table view redrawn as Position moves, as the backdrop does.
+half4 main(float2 fragCoord) {
+    return half4(0., 0., 0., 1.);
+}
