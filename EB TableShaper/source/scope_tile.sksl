@@ -1,0 +1,96 @@
+// EB TableShaper display, tile @TILE@ of @TILES@ (gen.py writes scope<n>.sksl from scope_tile.sksl), on black: the
+// transfer curve at Position (white; input -1 to +1 across the whole display, output up), the level marker on it
+// (orange: where the signal reaches, the input's peak times Drive plus Bias) with the band the signal sweeps, and
+// behind them the output as a muted scope (violet, about two cycles).
+// audioLow, audioMedium, audioHigh: 36 8-bit codes, three to a float over 2^24 (tile<n>.nitro), value =
+// code / 255 * 2.2 - 1.1: 0-16 this tile's curve points, 17-29 its scope points (1 = the capture's peak), 30-32 the
+// marker's x, the curve there, the band's low end.
+uniform float4 audioLow;
+uniform float4 audioMedium;
+uniform float4 audioHigh;
+const float TILE = @TILE@;
+const float TILES = @TILES@;
+const float CSEG = 16.;     // curve intervals in this tile
+const float SSEG = 12.;     // scope intervals
+const float FILL = 0.82;    // the height of +1, as a fraction of the half height
+float sdseg(float2 p, float2 a, float2 b) {
+    float2 pa = p - a;
+    float2 ba = b - a;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.);
+    return length(pa - ba * h);
+}
+half4 over(half4 dst, float3 rgb, float a) {
+    return half4(half3(rgb) * half(a) + dst.rgb * half(1. - a), 1.);
+}
+float val(float code) {
+    return code / 255. * 2.2 - 1.1;
+}
+half4 main(float2 fragCoord) {
+    float2 res = iResolution.xy;
+    float mid = res.y * 0.5;
+    float hh = mid * FILL;
+    float m8 = floor(audioHigh.z * 16777216. + 0.5);     // codes 30, 31, 32: float 10 is audioHigh.z
+    float mxv = val(floor(m8 / 65536.));
+    float myv = val(mod(floor(m8 / 256.), 256.));
+    float mlv = val(mod(m8, 256.));
+    // this tile's pixels in display x (0..1 over all tiles), and the marker in this tile's pixels
+    float gx = (TILE + fragCoord.x / res.x) / TILES;
+    float2 mk = float2(((mxv + 1.) * 0.5 * TILES - TILE) * res.x, mid - myv * hh);
+    float uscope = fragCoord.x / res.x * SSEG;
+    float iscope = floor(uscope);
+    float dc = 1e9;     // distance to the curve
+    float ds = 1e9;     // to the scope's line
+    float ys = mid;     // the scope at this pixel
+    float2 pc = float2(0.);
+    float2 ps = float2(0.);
+    for (int q = 0; q < 3; q++) {
+        for (int l = 0; l < 4; l++) {
+            float4 w = q == 0 ? audioLow : (q == 1 ? audioMedium : audioHigh);
+            float f = floor(w[l] * 16777216. + 0.5);
+            for (int s = 0; s < 3; s++) {
+                float code = s == 0 ? floor(f / 65536.) : (s == 1 ? mod(floor(f / 256.), 256.) : mod(f, 256.));
+                float k = float((q * 4 + l) * 3 + s);
+                if (k < 17.) {
+                    float2 pt = float2(k / CSEG * res.x, mid - val(code) * hh);
+                    if (k > 0.) {
+                        dc = min(dc, sdseg(fragCoord, pc, pt));
+                    }
+                    pc = pt;
+                } else if (k < 30.) {
+                    float2 pt = float2((k - 17.) / SSEG * res.x, mid - val(code) * hh);
+                    if (k > 17.) {
+                        ds = min(ds, sdseg(fragCoord, ps, pt));
+                        if (k - 18. == iscope) {
+                            ys = mix(ps.y, pt.y, uscope - iscope);
+                        }
+                    }
+                    ps = pt;
+                }
+            }
+        }
+    }
+    half4 c = half4(0., 0., 0., 1.);
+    float y = fragCoord.y;
+    // the band the signal sweeps
+    if (gx * 2. - 1. >= mlv && gx * 2. - 1. <= mxv) {
+        c = over(c, float3(0.93, 0.47, 0.12), 0.07);
+    }
+    // the muted output scope
+    if (y > min(mid, ys) && y < max(mid, ys)) {
+        float t = abs(y - mid) / max(abs(ys - mid), 1.);
+        c = over(c, float3(0.33, 0.29, 0.62), 0.12 + 0.22 * t * t);
+    }
+    c = over(c, float3(0.52, 0.47, 0.95), clamp(1.2 - ds, 0., 1.) * 0.4);
+    // axes: zero in and out, and +-1 out
+    c = over(c, float3(0.22), clamp(0.8 - abs(y - mid), 0., 1.));
+    c = over(c, float3(0.22), clamp(0.8 - abs((gx - 0.5) * TILES * res.x), 0., 1.));
+    c = over(c, float3(0.13), clamp(0.8 - abs(abs(y - mid) - hh), 0., 1.));
+    // the curve, then the marker
+    c = over(c, float3(1.), clamp(1.6 - dc, 0., 1.));
+    c = over(c, float3(1.), clamp(1. - dc / 5., 0., 1.) * 0.07);
+    float dm = length(fragCoord - mk);
+    float r = max(3.5, res.y * 0.03);       // the marker's radius: about 4.5 px at 100 %
+    c = over(c, float3(0.93, 0.47, 0.12), clamp(1. - (dm - r) / (2. * r), 0., 1.) * 0.3);
+    c = over(c, float3(0.93, 0.47, 0.12), clamp(r + 0.5 - dm, 0., 1.));
+    return c;
+}

@@ -13,7 +13,7 @@ TEXT = {
         "A waveshaper drawn from a wavetable: each frame of the table is a transfer curve (input to output), and "
         "Position morphs from curve to curve, so the distortion changes character as it moves."),
     # sections: a control's callout shows only inside a group with a help ID
-    "eb.tableshaper.display": ("Display", "The wavetable the curves come from, and the curve at Position."),
+    "eb.tableshaper.display": ("Display", "The wavetable the curves come from, and below it the curve at Position, how far the signal reaches along it, and a scope of the output."),
     "eb.tableshaper.shaper": ("Shaper", "Which curve, how hard the signal hits it, and how it is coloured."),
     "eb.tableshaper.out": ("Output", "The FX chain, the dry/wet mix, the output level and Auto Gain."),
 
@@ -21,13 +21,17 @@ TEXT = {
         "Wavetable",
         "The table the curves come from, in Bitwig's 3D view, following Position. Each frame is read as a transfer "
         "curve: its first point is the output for an input of -1, its last for +1, so a rising straight line leaves "
-        "the sound clean.\n\nClick the name to browse Bitwig's wavetables, or drop a .wt file here. Tables made for "
+        "the sound clean.\n\nClick the name to browse Bitwig's wavetables, or drop a .wt file on this view. Drop it here and not "
+        "elsewhere on the device: anywhere else, Bitwig makes a new Polymer from it.\n\nTables made for "
         "waveshaping work best, such as WigTable's Shaper tables; an ordinary synth table works as well, as a wild "
         "curve."),
-    "eb.tableshaper.panel_drawing": (
+    "eb.tableshaper.scope": (
         "Curve",
-        "The transfer curve at Position (left and right when Spread is on), the clean line dashed, drawn over the "
-        "spectrum of the output."),
+        "The transfer curve at Position, in white: the input runs from -1 on the left to +1 on the right, and the "
+        "curve's height is the output. A rising straight line from corner to corner is clean.\n\nThe orange dot "
+        "shows how far along the curve the signal reaches: the input's peak times Drive, plus Bias. The faint band "
+        "is the stretch of curve the signal sweeps. Behind it, in violet, a scope of the shaped output (about two "
+        "cycles, refreshed a few times a second). With Spread on, all of it shows the left channel."),
     "eb.tableshaper.position": (
         "Position",
         "Which frame of the table is the curve, from the first (0 %) to the last (100 %). Moving it morphs smoothly "
@@ -51,8 +55,8 @@ TEXT = {
     "eb.tableshaper.quality": (
         "Quality",
         "Oversampling: the curve runs at 2, 4 or 8 times the sample rate, which keeps the harmonics it makes from "
-        "folding back as aliasing. Folding tables need the most. More is more CPU; the delay is the same at every "
-        "setting, so switching never upsets the mix."),
+        "folding back as aliasing. 4x is clean for most material; use 8x for heavy folds with high Drive on high "
+        "notes. More is more CPU; the delay is the same at every setting, so switching never upsets the mix."),
     "eb.tableshaper.fx": (
         "FX",
         "An effects chain on the shaped signal, after the shaper and before Mix: for example a filter to tame the "

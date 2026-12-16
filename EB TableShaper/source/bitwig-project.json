@@ -20,10 +20,27 @@
     "nitro": [
       "scan.nitro",
       "tableshaper.nitro",
-      "mix.nitro"
+      "mix.nitro",
+      "tile0.nitro",
+      "tile1.nitro",
+      "tile2.nitro",
+      "tile3.nitro",
+      "tile4.nitro",
+      "tile5.nitro",
+      "tile6.nitro",
+      "tile7.nitro"
     ],
     "sksl": [
-      "panel.sksl"
+      "backdrop.sksl",
+      "tablebg.sksl",
+      "scope0.sksl",
+      "scope1.sksl",
+      "scope2.sksl",
+      "scope3.sksl",
+      "scope4.sksl",
+      "scope5.sksl",
+      "scope6.sksl",
+      "scope7.sksl"
     ]
   },
   "adapter": {
@@ -58,6 +75,30 @@
         },
         {
           "name": "valid",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "cout",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "code",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "shown",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "packed",
           "requiredBeforeFirstAccess": [
             "magic != 613"
           ]

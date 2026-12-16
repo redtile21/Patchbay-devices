@@ -209,7 +209,104 @@ def t_steps():
               ", ".join(f"{k}x {e:.1f} dB" for k, e in zip(ref.QUALITY, worst[-3:])))
 
 
-TESTS = {"ref": t_ref, "steps": t_steps, "clean": t_clean, "switch": t_switch, "late": t_late, "swap": t_swap, "stress": t_stress}
+def enc(v):
+    """tile.nitro's 8-bit code: (v + 1.1) / 2.2 * 255."""
+    return np.floor(np.clip((np.asarray(v, float) + 1.1) * 115.9090909090909, 0, 255) + 0.5)
+
+
+def scope_decode():
+    """The eight tiles' outputs after the last run: curve codes (8 x 17), scope codes (8 x 13), marker codes (8 x 3)."""
+    raw = np.zeros(96, np.float32)
+    LIB.scope(p32(raw))
+    tiles = []
+    for t in range(8):
+        codes = []
+        for v in raw[12 * t:12 * t + 12]:
+            f = int(round(float(v) * 2 ** 24))
+            codes += [f >> 16, (f >> 8) & 255, f & 255]
+        tiles.append(codes)
+    a = np.array(tiles, float)
+    return a[:, :17], a[:, 17:30], a[:, 30:33]
+
+
+def scope_want(cache, x, wet, warm, pos, drive, bias, sr=SR):
+    """tableshaper.nitro's display and the tiles' blend, step by step (float32 where it compares), on the device's own
+    input and output: the curve at Position, the marker, the scope as shown."""
+    f = np.float32
+    xl = np.concatenate([np.zeros(warm), x[:, 0]]).astype(f)
+    xa = np.concatenate([np.zeros(warm), np.max(np.abs(x), 1)]).astype(f)
+    so = np.concatenate([np.zeros(warm), wet[:, 0]]).astype(f)
+    dpr = f(math.exp(-1.0 / (0.3 * sr)))
+    dpk, st, sci, scc, scd, wait, since, arm, per, cpk, dsc = f(0), 0, 0, 0, 4, 0, 0, 0, f(480), f(0), f(1)
+    cap = np.zeros(97, f)
+    shown = np.zeros(97, f)
+    for n in range(len(xl)):
+        dpk = max(xa[n], f(dpk * dpr))
+        since += 1
+        if xl[n] < f(-0.05) * dpk:
+            arm = 1
+        rise = 0
+        if arm and xl[n] >= 0:
+            rise, arm = 1, 0
+            if 16 <= since <= 4800:
+                per = f(per + f(0.5) * (f(since) - per))
+            since = 0
+        if st == 0:
+            wait += 1
+            if dpk >= f(0.001) and ((rise and wait > 0.15 * sr) or wait > 0.3 * sr):
+                st, sci, scc, cpk = 1, 0, 0, f(0)
+                scd = int(np.floor(min(64.0, max(1.0, float(f(2) * per / f(96) + f(0.5))))))
+        if st == 1:
+            if scc == 0:
+                cap[sci] = so[n]
+                cpk = max(cpk, abs(so[n]))
+                sci += 1
+            scc = (scc + 1) % scd
+            if sci >= 97:
+                st, wait = 0, 0
+                if cpk >= f(0.001):
+                    st, sci = 2, 0
+                    dsc = max(cpk, f(0.7) * dsc)
+        elif st == 2:
+            shown[sci] = f(shown[sci] + f(0.4) * (f(cap[sci] / dsc) - shown[sci]))
+            sci += 1
+            if sci >= 97:
+                st = 0
+    curve = ref.shape(cache, np.full(129, pos), np.linspace(-1, 1, 129))
+    reach = float(dpk) * ref.dbgain(drive)
+    mx, mlo = np.clip(bias + reach, -1, 1), np.clip(bias - reach, -1, 1)
+    my = ref.shape(cache, np.array([pos]), np.array([mx]))[0]
+    return (np.array([enc(curve[16 * t:16 * t + 17]) for t in range(8)]),
+            np.array([enc(shown[12 * t:12 * t + 13]) for t in range(8)]), enc([mx, my, mlo]))
+
+
+def t_scope():
+    """The display through the eight tile units, as the device wires them, against a step-by-step copy run on the
+    device's own input and output: the curve at Position, the level marker (the input's peak times Drive plus Bias,
+    on the curve) and the output scope (a capture from a rising zero crossing at most every 0.15 s, blended 40 % into
+    what is shown). After silence the scope keeps its last picture."""
+    warm = 12 * 48000
+    nm, fr = tables()[2]
+    cache = ref.cache_from_frames(fr)
+    n = int(0.5 * SR)
+    tt = np.arange(n) / SR
+    sine = np.stack([0.5 * np.sin(2 * np.pi * 220 * tt)] * 2, 1)
+    cases = [("sine 220 Hz, Drive 12 dB", sine, 12.0, 0.0), ("music, Drive 6 dB, Bias 0.2", music(0.5), 6.0, 0.2),
+             ("music then 2.5 s of silence", np.concatenate([music(0.5), np.zeros((120000, 2))]), 0.0, 0.0)]
+    for name, x, drive, bias in cases:
+        _, wet = device(fr, x, {**ref.DEFAULTS, "position": 0.6, "drive": drive, "bias": bias}, warm=warm)
+        gc, gs, gm = scope_decode()
+        wc, ws, wm = scope_want(cache, x, wet, warm, 0.6, drive, bias)
+        oc, os_ = np.abs(gc - wc), np.abs(gs - ws)
+        om = np.abs(gm - wm[None, :])
+        ok = oc.max() <= 1 and np.mean(os_ <= 1) > 0.98 and os_.max() <= 3 and om.max() <= 1
+        if name.endswith("silence"):
+            ok = ok and np.max(np.abs(gs - enc(0.0))) > 30
+        check(f"{nm}: display, {name}", ok, f"curve worst {oc.max():.0f} codes, scope {np.mean(os_ <= 1) * 100:.0f} % "
+              f"within a code (worst {os_.max():.0f}), marker {gm[0].astype(int).tolist()} want {wm.astype(int).tolist()}")
+
+
+TESTS = {"ref": t_ref, "steps": t_steps, "clean": t_clean, "switch": t_switch, "late": t_late, "swap": t_swap, "stress": t_stress, "scope": t_scope}
 
 if __name__ == "__main__":
     which = sys.argv[1:] or ["all"]

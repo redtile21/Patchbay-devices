@@ -1,0 +1,5 @@
+// EB TableShaper backdrop: a transparent full-panel drawing behind the sections. Bitwig redraws the 3D table view
+// only when something under it repaints, so this keeps the view following Position (EB WaveFilter, live test 5).
+half4 main(float2 fragCoord) {
+    return half4(0.);
+}

@@ -6,9 +6,11 @@ tableshaper.nitro in the filter's place:
     audio in ──► delay compensation ──► tableshaper.nitro ◄── knobs, toggles, Quality ◄─┴─┘
                      │                       ├─ out ──► latency marker (0) ──► FX slot ──┐
                      └──► delay compensation (dry) ─────────────────────────────────┴─► mix.nitro (Mix, Output)
-                                             │                                              ├─► latency marker (LATENCY) ──► out
-                                             │                                              └─► spectrum analyser
-                                             └─ display, display2 ──► curve shader
+                                                                                            └─► latency marker (LATENCY) ──► out
+
+    tableshaper.nitro's display output streams the scope, one point a sample, to six tile units (tile<n>.nitro);
+    each keeps its 33 points for its drawing (scope<n>.sksl). The panel: Bitwig's table view in 3D (browsable, the
+    drop target) over the scope's six tiles.
 
 Everything here is copied from EB WaveFilter, where each part was verified live (see its DESIGN.md): the wavetable
 LFO as the table reader (the oscillator atom stays silent in a Patchbay device), the table view driving that one
@@ -51,7 +53,7 @@ KNOB_W, KNOB_H, KNOB_SIZE, KNOB_STYLE = 19, 15, 2, 2
 CAP = (9.3, 5.45, 3.9)
 
 
-def native_panel(spec, ref, backdrop_ref, knobs, toggles, choices, drawing_ref, spectrum, table_ref, position_ref, fx_ref):
+def native_panel(spec, ref, backdrop_ref, knobs, toggles, choices, table_ref, position_ref, fx_ref, scope_refs, scope_items, ground_ref):
     from devices.common import metal_knob
     by_name = {d[0]: d for d in spec["decimals"]}
     tog = {t[0]: t for t in spec["toggles"]}
@@ -102,33 +104,40 @@ def native_panel(spec, ref, backdrop_ref, knobs, toggles, choices, drawing_ref, 
             "attribute_id#11012": v("Int16", 457), "label_style#6262": v("Byte", 0),
             "style#6266": v("Byte", spec.get("chooser_style", 0)), "color#7528": v("Int16", 1)})]
 
-    def drawing(x, y, w, h):
-        return [obj(5517, "", {**common(x, y, w, h), "tooltip_text#6867": v("String", ""),
-                               "help_id#10543": v("String", ""), "help_location#10546": v("Byte", 0),
-                               "data_model#6220": drawing_ref})]
-
     def table(x, y, w, h):
-        return [obj(3767, "wavetable_panel_item", {
+        ground = obj(5517, "", {**common(x, y, w, h), "tooltip_text#6867": v("String", ""),
+                                "help_id#10543": v("String", ""), "help_location#10546": v("Byte", 0),
+                                "data_model#6220": ground_ref})
+        scope_items.append(ground)     # no F1 callout of its own (cleared after help_ids)
+        return [ground, obj(3767, "wavetable_panel_item", {
             **common(x, y, w, h),
-            "tooltip_text#6867": v("String", "The wavetable: click its name to browse, or drop a .wt file here. WigTable's Apply to Device loads here too"),
+            "tooltip_text#6867": v("String", "The wavetable: click its name to browse, or drop a .wt file here (dropped "
+                                             "anywhere else on the device, Bitwig makes a Polymer). WigTable's Apply to "
+                                             "Device loads here too"),
             "help_id#10543": v("String", "eb.tableshaper.table"), "help_location#10546": v("Byte", 0),
             "data_model#6220": table_ref, "table_index#16530": position_ref,
             "color#11351": v("Byte", 4), "use_3d_view#11354": v("Bool", True),
             "show_title#13939": v("Bool", True), "allow_browsing#13940": v("Bool", True)})]
 
-    def response(x, y, w, h):
-        spectrum["fields"]["layout_settings#6226"] = v("Object", grid_layout(x, y, w, h))
-        # one F1 callout for the display: the response drawing's (an empty help ID keeps help_ids from adding one)
-        spectrum["fields"]["help_id#10543"] = v("String", "")
-        spectrum["fields"]["help_location#10546"] = v("Byte", 0)
-        return [spectrum, *drawing(x, y, w, h)]    # the response shader over the native spectrum
+    def scope(x, y, w, h):
+        # The scope: one drawing per tile, side by side (a shader sees only its unit's three float4 outputs, so each
+        # tile unit carries its 17 of the curve's 129 points, 13 of the scope's 97 and the marker; DESIGN.md, milestone 3). Only the first carries the F1 help.
+        tw = w // len(scope_refs)
+        items = [obj(5517, "", {**common(x + t * tw, y, tw, h),
+                                "tooltip_text#6867": v("String", "The curve at Position (white), how far the signal reaches "
+                                                                 "(orange) and the output (violet)"),
+                                "help_id#10543": v("String", "eb.tableshaper.scope" if t == 0 else ""),
+                                "help_location#10546": v("Byte", 0), "data_model#6220": r})
+                 for t, r in enumerate(scope_refs)]
+        scope_items.extend(items[1:])
+        return items
 
     def fx(x, y, w, h):
         return [obj(1704, "component_display_panel_item", {**common(x, y, w, h), "data_model#6220": fx_ref,
                                                             "help_id#10543": v("String", "eb.tableshaper.fx"),
                                                             "help_location#10546": v("Byte", 0)})]
 
-    build = {"knob": knob, "toggle": toggle, "chooser": chooser, "table": table, "response": response, "fx": fx}
+    build = {"knob": knob, "toggle": toggle, "chooser": chooser, "table": table, "scope": scope, "fx": fx}
     sections = []
     for (sx, sy, sw, sh, contents), help_name in zip(spec["panel"]["sections"], spec["panel"]["section_help"]):
         items = [it for kind, *args in contents for it in build[kind](*args)]
@@ -152,7 +161,7 @@ def native_panel(spec, ref, backdrop_ref, knobs, toggles, choices, drawing_ref, 
     return panel, exprs
 
 
-def document(spec, project, scan_bin, shaper_bin, mix_bin, shader):
+def document(spec, project, scan_bin, shaper_bin, mix_bin, backdrop_shader, tile_bins, scope_shaders, table_shader):
     bindings = []
 
     def ref(target, *, list_entry=False):
@@ -230,11 +239,6 @@ def document(spec, project, scan_bin, shaper_bin, mix_bin, shader):
                 [wire(compensation), *(wire(a) for _, a in fdecs), *(wire(t) for t in tgs), *(wire(c) for c in chs), wire(table),
                  wire(scan, 2)])
 
-    drawing = obj(5512, "", {
-        "settings#6194": u.settings([wire(dsp, 1), wire(dsp, 2)] + [connection() for _ in range(7)]),
-        "channel_count#607": v("Byte", 0), "name#374": v("String", ""),
-        "prevent_parent_from_sleeping#11002": v("Bool", False),
-        "preset_identifier#701": v("String", "PANEL_DRAWING"), "#16316": v("WideString", shader)})
     # The FX slot, after the shaper and before Mix: polarity's Multiband FX-4 wiring (github.com/polarity/bitwig-devices,
     # devices/multiband-fx-4). The slot's input is a 0-sample latency marker ("a fixed zero-delay input boundary");
     # the dry branch goes through its own delay compensation atom, so Bitwig can pad it for a latent device in the
@@ -273,16 +277,26 @@ def document(spec, project, scan_bin, shaper_bin, mix_bin, shader):
                   [u.nitro_port("out", 0, 2, output=True)],
                   [wire(fx), wire(dry_path), wire(by_id["MIX"]), wire(by_id["OUTPUT"]), wire(quality)])
     latency = latency_marker(mixer, LATENCY)
-    analyser = obj(1851, "spectrum_analyser_component", {
-        "settings#6194": u.settings([wire(mixer, 0)]), "channel_count#607": v("Byte", 0), "name#374": v("String", "Output"),
-        "prevent_parent_from_sleeping#11002": v("Bool", False), "oversampling#13595": v("Byte", 0),
-        "overlap#6571": v("Double", 0.5), "window_function#6573": v("Byte", 12)})
-    # The x range is in MIDI notes (x_domain 2), not Hz: 20 Hz - 20 kHz. Hz values here (20, 20000) put the axis at
-    # an infinite frequency, and Bitwig's tick loop for it never ends: the GUI froze on insert (first live test).
-    spectrum = u.spectrum_display(ref(analyser), (15.486821, 135.076232), (-84.0, -6.0))
 
     output_proxy = u.proxy(output=True)
     output_proxy["fields"]["settings#6194"] = u.settings([wire(latency, 0)])
+
+    # The scope: tile units keep their part of the shaper's scope stream (display, port 1); a drawing per tile.
+    tiles = [nitro(b, [u.nitro_port("scope", 0, 4, output=False), u.nitro_port("head", 1, 4, output=False)],
+                   [u.nitro_port(f"d{i}", i, 4, output=True) for i in range(3)], [wire(dsp, 1), wire(dsp, 2)]) for b in tile_bins]
+    drawings = [obj(5512, "", {
+        "settings#6194": u.settings([wire(tile, 0), wire(tile, 1), wire(tile, 2)] + [connection() for _ in range(6)]),
+        "channel_count#607": v("Byte", 0), "name#374": v("String", ""),
+        "prevent_parent_from_sleeping#11002": v("Bool", False),
+        "preset_identifier#701": v("String", "SCOPE" if t == 0 else f"SCOPE_{t + 1}"),
+        "#16316": v("WideString", shader)}) for t, (tile, shader) in enumerate(zip(tiles, scope_shaders))]
+    scope_items = []
+    # black behind the 3D table view
+    ground = obj(5512, "", {
+        "settings#6194": u.settings([connection() for _ in range(9)]),
+        "channel_count#607": v("Byte", 0), "name#374": v("String", ""),
+        "prevent_parent_from_sleeping#11002": v("Bool", False),
+        "preset_identifier#701": v("String", "TABLE_GROUND"), "#16316": v("WideString", table_shader)})
 
     # A full-panel drawing behind everything, transparent. Every build that had one (the old painted backdrop) redrew
     # the 3D table view as Position moved; without it the view stood still while the sound changed (live test 6).
@@ -291,15 +305,16 @@ def document(spec, project, scan_bin, shaper_bin, mix_bin, shader):
         "channel_count#607": v("Byte", 0), "name#374": v("String", ""),
         "prevent_parent_from_sleeping#11002": v("Bool", False),
         "preset_identifier#701": v("String", "BACKDROP"),
-        "#16316": v("WideString", "half4 main(float2 fragCoord) {\n    return half4(0.);\n}\n")})
+        "#16316": v("WideString", backdrop_shader)})
     panel, expressions = native_panel(spec, ref, ref(backdrop), {d[0]: ref(a) for d, a in zip(spec["decimals"], decs)},
                                       {t[0]: ref(a) for t, a in zip(spec["toggles"], tgs)},
                                       {c[0]: ref(a) for c, a in zip(spec["choices"], chs)},
-                                      ref(drawing), spectrum, ref(table), ref(by_id["POSITION"]), ref(fx))
+                                      ref(table), ref(by_id["POSITION"]), ref(fx),
+                                      [ref(d) for d in drawings], scope_items, ref(ground))
 
     identity = project["identity"]
     children = [backdrop, audio_source, compensation, *decs, *tgs, *chs, scan, table, dsp, boundary, fx, dry_path, mixer, latency,
-                drawing, analyser]
+                *tiles, *drawings, ground]
     body = obj(151, "device_contents", {
         "child_components#173": v("ObjectList", u.owned(*children)),
         "panels#6213": v("ObjectList", u.owned(panel)),
@@ -325,6 +340,8 @@ def document(spec, project, scan_bin, shaper_bin, mix_bin, shader):
                           "object_offset": 0, "resources_offset": 0, "flags": 0},
                           "metadata": u.metadata(project, revision), "body": body, "meta_nonce": "0" * 32, "body_nonce": "0" * 32},
                          project["name"].replace("EB ", "").replace("-", "").lower())
+    for item in scope_items:      # help_ids gives each drawing its own ID: one callout for the scope is enough
+        item["fields"]["help_id#10543"] = v("String", "")
     callout_sides(panel, spec["panel"]["width"])
     return doc
 

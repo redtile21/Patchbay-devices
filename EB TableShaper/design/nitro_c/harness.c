@@ -12,6 +12,18 @@ extern float M_sr, M_wet[2], M_dry[2], M_mix, M_output, M_out[2];
 extern int M_quality;
 extern void M_process(void);
 
+// the scope tiles (tile<n>.nitro), fed the shaper's display as the device wires them
+#define TILE(t) extern float X##t##_sr, X##t##_scope[4], X##t##_head[4], X##t##_d0[4], X##t##_d1[4], X##t##_d2[4]; \
+    extern void X##t##_process(void); extern void X##t##_reset(void);
+TILE(0) TILE(1) TILE(2) TILE(3) TILE(4) TILE(5) TILE(6) TILE(7)
+static float scope_out[96];
+#define RUNTILE(t) for (int k = 0; k < 4; k++) { X##t##_scope[k] = T_display[k]; X##t##_head[k] = T_display2[k]; } X##t##_process(); \
+    for (int k = 0; k < 4; k++) { scope_out[12 * t + k] = X##t##_d0[k]; scope_out[12 * t + 4 + k] = X##t##_d1[k]; \
+                                  scope_out[12 * t + 8 + k] = X##t##_d2[k]; }
+
+// the tiles' twelve floats each after the last run (8 x 12)
+void scope(float *out) { for (int k = 0; k < 96; k++) out[k] = scope_out[k]; }
+
 static float prev = 0.0f;
 #define NP 9
 
@@ -24,7 +36,8 @@ void run(int n, const float *xl, const float *xr, const float *params, const flo
     S_sr = sr;
     T_sr = sr;
     M_sr = sr;
-    if (fresh) { T_reset(); prev = 0.0f; }
+    if (fresh) { T_reset(); X0_reset(); X1_reset(); X2_reset(); X3_reset(); X4_reset(); X5_reset(); X6_reset(); X7_reset(); prev = 0.0f; }
+    X0_sr = X1_sr = X2_sr = X3_sr = X4_sr = X5_sr = X6_sr = X7_sr = sr;
     for (int i = -warm; i < n; i++) {
         const float *p = params + NP * (i < 0 ? 0 : i);
         const float *fr = i >= swap ? frames2 : frames;
@@ -48,6 +61,7 @@ void run(int n, const float *xl, const float *xr, const float *params, const flo
         T_in[0] = i < 0 ? 0.0f : xl[i];
         T_in[1] = i < 0 ? 0.0f : xr[i];
         T_process();
+        RUNTILE(0) RUNTILE(1) RUNTILE(2) RUNTILE(3) RUNTILE(4) RUNTILE(5) RUNTILE(6) RUNTILE(7)
         M_wet[0] = T_out[0]; M_wet[1] = T_out[1];
         M_dry[0] = T_in[0]; M_dry[1] = T_in[1];
         M_process();

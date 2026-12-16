@@ -1,7 +1,0 @@
-// EB TableShaper curve display. SCAFFOLD: draws nothing yet (the native spectrum shows through). Milestone 3 draws
-// the transfer curve at Position from tableshaper.nitro's display outputs (DESIGN.md, "Curve display").
-uniform float4 audioLow;
-uniform float4 audioMedium;
-half4 main(float2 fragCoord) {
-    return half4(0.);
-}

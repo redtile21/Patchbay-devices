@@ -7,10 +7,11 @@ SRC="$HERE/../../source"
 B="$HERE/build"
 mkdir -p "$B"
 python3 "$SRC/gen.py"
-python3 "$HERE/check_calls.py" "$SRC/tableshaper.nitro" "$SRC/scan.nitro" "$SRC/mix.nitro"
-python3 "$HERE/check_locals.py" "$SRC/tableshaper.nitro" "$SRC/scan.nitro" "$SRC/mix.nitro"
+python3 "$HERE/check_calls.py" "$SRC/tableshaper.nitro" "$SRC/scan.nitro" "$SRC/mix.nitro" "$SRC"/tile?.nitro
+python3 "$HERE/check_locals.py" "$SRC/tableshaper.nitro" "$SRC/scan.nitro" "$SRC/mix.nitro" "$SRC"/tile?.nitro
+for t in 0 1 2 3 4 5 6 7; do python3 "$HERE/nitro2c.py" "$SRC/tile$t.nitro" X$t "$B/x$t.c"; done
 python3 "$HERE/nitro2c.py" "$SRC/tableshaper.nitro" T "$B/t.c"
 python3 "$HERE/nitro2c.py" "$SRC/scan.nitro" S "$B/s.c"
 python3 "$HERE/nitro2c.py" "$SRC/mix.nitro" M "$B/m.c"
-clang -O2 -shared -fPIC ${SANITIZE:-} -Wno-unused-variable -o "$B/libts.dylib" "$B/t.c" "$B/s.c" "$B/m.c" "$HERE/harness.c"
+clang -O2 -shared -fPIC ${SANITIZE:-} -Wno-unused-variable -o "$B/libts.dylib" "$B/t.c" "$B/s.c" "$B/m.c" "$B"/x?.c "$HERE/harness.c"
 echo "$B/libts.dylib"

@@ -9,6 +9,7 @@
 //
 // The curve: point j is the output for input -1 + 2 j / 2047; input clamped to +-1 (the ends hold), linear between
 // points and between the two steps around the smoothed Position (the right channel's at Position + Spread).
+// display, display2: the curve, the output scope and the level marker for the scope tiles (tile<n>.nitro).
 // Signal: Tone's tilt, then Quality's path (2x, 4x or 8x: up, Drive and Bias into the curve with second-order ADAA
 // (prim, ad2: from gcum, each step's running second integral), down, the EQ that flattens ADAA2's dip; about 8
 // samples in all), an 8 Hz DC blocker, Tone undone, Auto Gain, the safety (untouched to +6 dBFS, tanh towards +12).
@@ -79,6 +80,24 @@ component eb_tableshaper
     f32 bsm2 = 0.0;
     f32 tsm1 = 0.0;
     f32 tsm2 = 0.0;
+
+    // the display: the left curve (129 points, input -1 to +1), streamed one point a sample, and a capture of the
+    // left output (97 points, about two cycles, from a rising zero crossing of the input, at most every 0.15 s);
+    // tile.nitro's units keep them, the scope shaders draw them
+    f32 dpk = 0.0;        // input peak, 0.3 s release: the level marker
+    f32 dpr = 0.0;
+    i32 ck = 0;           // the curve point streamed now
+    f32[97] cout;    // the capture
+    i32 scst = 0;         // 0 waiting, 1 capturing, 2 streaming
+    i32 sci = 0;
+    i32 scc = 0;
+    i32 scd = 4;          // samples per point
+    i32 scwait = 0;
+    i32 scsince = 0;
+    i32 sarm = 0;
+    f32 scper = 480.0;    // the input's period estimate, samples (rising zero crossings)
+    f32 cpk = 0.0;
+    f32 dsc = 1.0;        // the capture's scale: its peak, falling at most 30 % a capture
 
     f32 srinit = 0.0;
     i32 magic = 0;
@@ -1616,6 +1635,25 @@ component eb_tableshaper
             tur = 0.0;
             agin = 0.0;
             agout = 0.0;
+            dpk = 0.0;
+            dpr = exp(-1.0 / (0.3 * sr));
+            i32 cj = 0;
+            while (cj < 97)
+            {
+                cout[cj] = 0.0;
+                cj = cj + 1;
+            }
+            ck = 0;
+            scst = 0;
+            sci = 0;
+            scc = 0;
+            scd = 4;
+            scwait = 0;
+            scsince = 0;
+            sarm = 0;
+            scper = 480.0;
+            cpk = 0.0;
+            dsc = 1.0;
             sinit = 1;
             sclear2();
             sclear4();
@@ -3853,8 +3891,93 @@ component eb_tableshaper
             wl = wl * ag;
             wr = wr * ag;
         }
-        out = <safety(wl), safety(wr)>;
-        display = <0.0, 0.0, 0.0, 0.0>;
-        display2 = <0.0, 0.0, 0.0, 0.0>;
+
+        // ---- display. display: <curve point, its output, scope point (-1: none), its value over the scale>;
+        // display2: the level marker, <x, the curve there, the band's low end, 0>: x = Bias + the input's peak times
+        // Drive, the band reaching down to Bias - the same (both held to -1..+1)
+        f32 so = safety(wl);
+        out = <so, safety(wr)>;
+        dpk = fmax(fmax(fabs(xl), fabs(xr)), dpk * dpr);
+        f32 cx = -1.0 + 2.0 * cast(ck, f32) / 128.0;
+        f32 cy = look(cx, la, lb, lw, ln);
+        f32 sk = cast(ck, f32);
+        ck = ck + 1;
+        if (ck >= 129)
+        {
+            ck = 0;
+        }
+        f32 mreach = dpk * gain;
+        f32 mx = bound(bs + mreach, -1.0, 1.0);
+        f32 mlo = bound(bs - mreach, -1.0, 1.0);
+        f32 my = look(mx, la, lb, lw, ln);
+        scsince = scsince + 1;
+        if (xl < -0.05 * dpk)
+        {
+            sarm = 1;
+        }
+        i32 rise = 0;
+        if (sarm == 1 && xl >= 0.0)
+        {
+            rise = 1;
+            sarm = 0;
+            if (scsince >= 16 && scsince <= 4800)
+            {
+                scper = scper + 0.5 * (cast(scsince, f32) - scper);
+            }
+            scsince = 0;
+        }
+        if (scst == 0)
+        {
+            scwait = scwait + 1;
+            f32 waited = cast(scwait, f32);
+            if (dpk >= 0.001 && ((rise == 1 && waited > 0.15 * sr) || waited > 0.3 * sr))
+            {
+                scst = 1;
+                sci = 0;
+                scc = 0;
+                cpk = 0.0;
+                scd = cast(floor(fmin(64.0, fmax(1.0, 2.0 * scper / 96.0 + 0.5))), i32);
+            }
+        }
+        if (scst == 1)
+        {
+            if (scc == 0)
+            {
+                cout[sci] = so;
+                cpk = fmax(cpk, fabs(so));
+                sci = sci + 1;
+            }
+            scc = scc + 1;
+            if (scc >= scd)
+            {
+                scc = 0;
+            }
+            if (sci >= 97)
+            {
+                // a capture of near-silence (under -60 dBFS) isn't shown: the last picture stays
+                scst = 0;
+                scwait = 0;
+                if (cpk >= 0.001)
+                {
+                    scst = 2;
+                    sci = 0;
+                    dsc = fmax(cpk, 0.7 * dsc);
+                }
+            }
+        }
+        f32 sm = -1.0;
+        f32 sv = 0.0;
+        if (scst == 2)
+        {
+            sm = cast(sci, f32);
+            sv = cout[sci] / dsc;
+            sci = sci + 1;
+            if (sci >= 97)
+            {
+                scst = 0;
+            }
+        }
+        display = <sk, cy, sm, sv>;
+        display2 = <mx, my, mlo, 0.0>;
     }
 }

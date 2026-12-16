@@ -26,14 +26,14 @@ SPEC = {
     ],
     "chooser_style": 0,
     # The panel (tableshaper_document.native_panel), in grid units, as EB WaveFilter's: the display (the table in 3D
-    # over the transfer curve), the shaper's knobs, then the output column. Knobs are 19 x 15 (Bitwig's LARGE titled
-    # knob).
-    "panel": {"width": 152, "sections": [
-        (0, 0, 66, 53, [("table", 1, 1, 64, 26), ("response", 1, 28, 64, 24)]),
-        (67, 0, 63, 53, [("knob", "Position", 2, 3), ("knob", "Drive", 22, 3), ("knob", "Bias", 42, 3),
-                         ("knob", "Spread", 2, 21), ("knob", "Tone", 22, 21),
-                         ("chooser", "Quality", 42, 26, 19, 5)]),
-        (131, 0, 21, 53, [("fx", 1, 1, 19, 8), ("knob", "Mix", 1, 12), ("knob", "Output", 1, 29),
+    # over the scope, eight tiles of 8), the shaper's knobs in two columns, then the output column. Knobs are 19 x 15
+    # (Bitwig's LARGE titled knob).
+    "panel": {"width": 132, "sections": [
+        (0, 0, 66, 53, [("table", 1, 1, 64, 26), ("scope", 1, 28, 64, 24)]),
+        (67, 0, 43, 53, [("knob", "Position", 2, 1), ("knob", "Drive", 22, 1),
+                         ("knob", "Bias", 2, 18), ("knob", "Spread", 22, 18),
+                         ("knob", "Tone", 2, 35), ("chooser", "Quality", 22, 40, 19, 5)]),
+        (111, 0, 21, 53, [("fx", 1, 1, 19, 8), ("knob", "Mix", 1, 12), ("knob", "Output", 1, 29),
                           ("toggle", "Auto Gain", 8, 46, 5, 5)]),
     ],
     # Each section's F1 help ID (eb.tableshaper.<name>).

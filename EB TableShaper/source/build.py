@@ -28,16 +28,15 @@ def main() -> int:
     codec, _ = compiler_profiles.document_parser(inputs, profile)
     output = (args.out or HERE / project["output"]["path"]).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
-    scan_src, shaper_src, mix_src = project["sources"]["nitro"]
-    sksl, = project["sources"]["sksl"]
     with TemporaryDirectory(prefix="eb-tableshaper-", dir=output.parent) as temporary:
         staging = Path(temporary)
         bins = []
-        for name in (scan_src, shaper_src, mix_src):
+        for name in project["sources"]["nitro"]:     # scan, shaper, mix, then the scope tiles
             compiled = staging / (name + "bin")
             compiler_profiles.compile_source(HERE / name, compiled, args.compiler_inputs)
             bins.append(compiled.read_bytes())
-        doc = (document(SPEC, project, bins[0], bins[1], bins[2], (HERE / sksl).read_text(encoding="utf-8")))
+        shaders = [(HERE / name).read_text(encoding="utf-8") for name in project["sources"]["sksl"]]   # backdrop, table ground, scopes
+        doc = document(SPEC, project, bins[0], bins[1], bins[2], shaders[0], bins[3:], shaders[2:], shaders[1])
         source = staging / "device.json"
         source.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
         if args.json:

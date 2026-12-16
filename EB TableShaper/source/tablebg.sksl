@@ -1,0 +1,5 @@
+// EB TableShaper: black behind the 3D table view (the view draws on a transparent ground). Being drawn continuously, it
+// also keeps the view redrawn as Position moves, as backdrop.sksl does.
+half4 main(float2 fragCoord) {
+    return half4(0., 0., 0., 1.);
+}
