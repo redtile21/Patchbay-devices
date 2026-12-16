@@ -33,6 +33,7 @@ Visualizer's spectrum no longer clips.
 | [EB Visualizer](Bitwig-6.1.10/EB%20Visualizer.bwdevice) | Audio FX | Spectrum, scrolling waveform, level history and a stereo field of eight bands with a correlation bar. | [Preview](previews/eb-visualizer.png) |
 | [EB Enhance](Bitwig-6.1.10/EB%20Enhance.bwdevice) | Audio FX | One-knob enhancer: turn up Amount and the sound gets denser, warmer and louder. Multiband compression and saturation, width, master compressor and lookahead limiter; Smooth, Tone, Heavy and Mids modes, Punch for drums, 2x or 4x oversampling. Works on its own; guide in [EB Enhance/README.md](EB%20Enhance/README.md). | [Preview](previews/eb-enhance.png) |
 | [EB WaveFilter](Bitwig-6.1.10/EB%20WaveFilter.bwdevice) | Audio FX | Morphing filter drawn from a wavetable: each frame is a filter response and Position sweeps through them. Lowpass-bandpass-highpass by default; presets for a driven lowpass, moving notches, a flanger and vowels; any wavetable becomes a filter. Cutoff, Resonance, Depth, Invert, an FX slot and auto gain. Guide in [EB WaveFilter/README.md](EB%20WaveFilter/README.md). | [Preview](previews/eb-wavefilter.png) |
+| [EB TableShaper](Bitwig-6.1.10/EB%20TableShaper.bwdevice) | Audio FX | Waveshaper whose curves come from a wavetable: each frame is a transfer curve and Position morphs between them, from soft saturation into wavefolding. Presets for tube warmth, fuzz, folds, an octave-up rectifier, harmonic morphing and bit crushing; any wavetable becomes a shaper. Drive, Bias, Spread, Tone, 2x/4x/8x oversampling, an FX slot, auto gain, and a curve display with the signal's level on it. Guide in [EB TableShaper/README.md](EB%20TableShaper/README.md). | [Preview](previews/eb-tableshaper.png) |
 
 ## Installing
 
@@ -43,7 +44,8 @@ Visualizer's spectrum no longer clips.
 **By hand:** download [EB-BlackStrip-0.9.3.zip](releases/EB-BlackStrip-0.9.3.zip) for Bitwig 6.1.10 or later
 ([EB-BlackStrip-0.9.2.zip](releases/EB-BlackStrip-0.9.2.zip) for 6.1.7 to 6.1.9), or
 [EB-Enhance-0.9.0.zip](releases/EB-Enhance-0.9.0.zip) or
-[EB-WaveFilter-0.9.1.zip](releases/EB-WaveFilter-0.9.1.zip)), unpack it somewhere permanent and add its `Devices` folder in Patchbay under **Tools → Device Folders**, with the framework **Nitro Devices** ticked.
+[EB-WaveFilter-0.9.1.zip](releases/EB-WaveFilter-0.9.1.zip) or
+[EB-TableShaper-0.1.0.zip](releases/EB-TableShaper-0.1.0.zip)), unpack it somewhere permanent and add its `Devices` folder in Patchbay under **Tools → Device Folders**, with the framework **Nitro Devices** ticked.
 Install the mod `eb-strip-console-0.9.3.zip` from
 [patchbay-mods/channel-strip/releases](https://github.com/redtile21/patchbay-mods/tree/main/channel-strip/releases)
 with **Mods → Add Mod…**.
@@ -60,6 +62,11 @@ presets (Init, Drum Bus, Vocal Lift, Bass Fatten, Pad Widen, Mix Glue, Loud & Pr
 lowpass-bandpass-highpass table. Its F1 help needs SenPi's **Devices: Framework Device Help** mod and
 `EB WaveFilter.help.properties` next to the device (in the ZIP's `Devices` folder; with the Launcher, copy it from
 [Bitwig-6.1.10](Bitwig-6.1.10) into the same folder as the device).
+
+**EB TableShaper** works the same way: copy [EB TableShaper/presets](EB%20TableShaper/presets)' `.bwpreset` files
+(also in its ZIP) into a `Presets/EB TableShaper` folder, then load **Init** and choose **Save as Default Preset**, so
+a new EB TableShaper opens on its clean-to-fold table instead of Bitwig's *Standard Four*. Its F1 help is
+`EB TableShaper.help.properties`, with the same mod.
 
 ## License
 

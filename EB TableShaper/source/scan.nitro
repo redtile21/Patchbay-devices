@@ -1,0 +1,113 @@
+// EB TableShaper: the table scan (ref.py, class Scan), from EB WaveFilter's scan.nitro. Drives Bitwig's wavetable LFO
+// through one cycle of one cached Position step per window, one stored point per sample, and tells tableshaper.nitro
+// which step and point it is.
+// Windows alternate between a step near Position and a walk step (the walk goes through all 128 steps). The near
+// windows cycle: the step below Position, the step above; with Spread on, then also the step below and above
+// Position + Spread (the right channel's). With Spread at 0 this is EB WaveFilter's cycle.
+// Changed from EB WaveFilter: the window doesn't wrap (ref.py, window_point), and the Spread steps.
+component eb_tableshaper_scan
+{
+    audio_inport f32 position = 0.0;
+    audio_inport f32 spread = 0.0;
+
+    audio_outport f32 phase;
+    audio_outport f32 index;
+    audio_outport f32<2> sync;
+
+    i32 m = 0;
+    i32 slot = 0;
+    i32 near = 0;
+    i32 step = 0;
+    i32 walk = 127;
+    i32 magic = 0;
+
+    process
+    {
+        f32 pin = position;
+        f32 sin_ = spread;
+        if (magic != 271)
+        {
+            magic = 271;
+            m = 2064;
+            slot = -1;
+            near = -1;
+            walk = 127;
+        }
+        if (m >= 2064)
+        {
+            slot = slot + 1;
+            if (slot > 1)
+            {
+                slot = 0;
+            }
+            m = 0;
+            if (slot == 1)
+            {
+                walk = walk + 1;
+                if (walk > 127)
+                {
+                    walk = 0;
+                }
+                // coarse to fine: the walk's 7 bits reversed (0, 64, 32, 96, 16, ...), so after a table change the new
+                // table has a step every 16 within 8 walk windows (0.7 s), not only those passed so far (live test 6)
+                i32 wv = walk;
+                i32 rv = 0;
+                i32 bit = 0;
+                while (bit < 7)
+                {
+                    rv = rv * 2 + (wv - (wv / 2) * 2);
+                    wv = wv / 2;
+                    bit = bit + 1;
+                }
+                step = rv;
+            }
+            else
+            {
+                i32 nn = 2;
+                if (fabs(sin_) > 0.000001)
+                {
+                    nn = 4;
+                }
+                near = near + 1;
+                if (near >= nn)
+                {
+                    near = 0;
+                }
+                f32 p = pin;
+                if (near >= 2)
+                {
+                    p = pin + fmax(-0.5, fmin(0.5, sin_));
+                }
+                p = fmax(0.0, fmin(1.0, p));
+                i32 s0 = cast(floor(p * 127.0), i32);
+                if (s0 > 127)
+                {
+                    s0 = 127;
+                }
+                step = s0;
+                if (near == 1 || near == 3)
+                {
+                    step = s0 + 1;
+                    if (step > 127)
+                    {
+                        step = 127;
+                    }
+                }
+            }
+        }
+        // the window holds point 0, plays points 0..2047 from m = 8, then holds 2047: no wrap (ref.py, window_point)
+        i32 mm = m - 8;
+        if (mm < 0)
+        {
+            mm = 0;
+        }
+        if (mm > 2047)
+        {
+            mm = 2047;
+        }
+        phase = cast(mm, f32) / 2048.0;
+        index = cast(step, f32) / 127.0;
+        sync = <cast(step, f32), cast(m, f32)>;
+        m = m + 1;
+    }
+}
