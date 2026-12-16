@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "projectId": "elodea-blackstar.tableshaper",
+  "name": "EB TableShaper",
+  "surface": "device",
+  "target": {
+    "bitwigVersion": "6.1.10",
+    "platform": "macos-arm64"
+  },
+  "identity": {
+    "uuid": "250dd230-8872-44c5-8eb5-80e7288d6e9f",
+    "creator": "Elodea Blackstar",
+    "category": "Audio FX"
+  },
+  "presentation": {
+    "type": "audio-fx",
+    "description": "Elodea Blackstar wavetable waveshaper: each frame of a wavetable is a transfer curve, and Position morphs the distortion from frame to frame."
+  },
+  "sources": {
+    "nitro": [
+      "scan.nitro",
+      "tableshaper.nitro",
+      "mix.nitro"
+    ],
+    "sksl": [
+      "panel.sksl"
+    ]
+  },
+  "adapter": {
+    "type": "external-builder",
+    "argv": [
+      "python",
+      "{workspace}/build.py",
+      "--out",
+      "{output}"
+    ]
+  },
+  "output": {
+    "path": "build/macos-6.1.10/EB TableShaper.bwdevice",
+    "libraryPath": "EB TableShaper.bwdevice"
+  },
+  "preflight": {
+    "profile": "source-document",
+    "recallSafety": {
+      "canary": "magic",
+      "arrays": [
+        {
+          "name": "cache",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "gcum",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        },
+        {
+          "name": "valid",
+          "requiredBeforeFirstAccess": [
+            "magic != 613"
+          ]
+        }
+      ]
+    }
+  }
+}

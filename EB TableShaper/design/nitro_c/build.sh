@@ -1,0 +1,16 @@
+#!/bin/sh
+# Translate EB TableShaper's Nitro units to C (nitro2c.py, from EB WaveFilter) and build the test library:
+# design/nitro_c/build/libts.dylib. Runs gen.py first, as build.sh does.
+set -e
+HERE=$(cd "$(dirname "$0")" && pwd)
+SRC="$HERE/../../source"
+B="$HERE/build"
+mkdir -p "$B"
+python3 "$SRC/gen.py"
+python3 "$HERE/check_calls.py" "$SRC/tableshaper.nitro" "$SRC/scan.nitro" "$SRC/mix.nitro"
+python3 "$HERE/check_locals.py" "$SRC/tableshaper.nitro" "$SRC/scan.nitro" "$SRC/mix.nitro"
+python3 "$HERE/nitro2c.py" "$SRC/tableshaper.nitro" T "$B/t.c"
+python3 "$HERE/nitro2c.py" "$SRC/scan.nitro" S "$B/s.c"
+python3 "$HERE/nitro2c.py" "$SRC/mix.nitro" M "$B/m.c"
+clang -O2 -shared -fPIC ${SANITIZE:-} -Wno-unused-variable -o "$B/libts.dylib" "$B/t.c" "$B/s.c" "$B/m.c" "$HERE/harness.c"
+echo "$B/libts.dylib"
