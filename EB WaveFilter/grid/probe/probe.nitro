@@ -1,0 +1,103 @@
+// EB Grid Probe (P1, throwaway; DESIGN.md "Milestones"). Between the Grid converters, at the project rate.
+// Mode 0 Thru: the input, converted down and back up (the converters' null test).
+// Mode 1 Table: the wavetable LFO's output as it is played (one stored point per sample: one frame every 2048
+//        samples, ~23 Hz at 48 kHz). Shows that the LFO plays, and which table and Position it reads.
+// Mode 2 Cache: the frame at Position + jack x Amount, read back from a cache shared by all voices (Nitro `mono`
+//        state, as polarity's Audio Buffer rev 15 shares its recording). Shows that the shared cache fills and
+//        that every voice reads it.
+// The cache is written by one voice at a time (Audio Buffer's writer claim, released in stop), as EB WaveFilter's
+// filter writes its own: cache[step * 2048 + m % 2048] for 8 <= m < 2056 (scan.nitro's sync = <step, m>).
+component eb_grid_probe
+{
+    audio_inport f32<2> in;
+    audio_inport f32 table = 0.0;
+    audio_inport f32<2> sync;
+    audio_inport f32 position = 0.0;
+    audio_inport f32<2>[4] posmod;
+    audio_inport f32 amount = 0.0;
+    value_inport i32 mode;
+
+    audio_outport f32<2> out;
+
+    mono f32[262144] cache;
+    mono f32[128] valid;
+    mono i32 magic = 0;
+    mono bool writer_claimed = false;
+    bool owns_writer = false;
+    i32 rd = 0;
+
+    stop
+    {
+        if (owns_writer)
+        {
+            owns_writer = false;
+            writer_claimed = false;
+        }
+    }
+
+    process
+    {
+        if (magic != 613)
+        {
+            magic = 613;
+            i32 j = 0;
+            while (j < 128)
+            {
+                valid[j] = 0.0;
+                j = j + 1;
+            }
+            writer_claimed = false;
+            owns_writer = false;
+        }
+        if (!writer_claimed)
+        {
+            writer_claimed = true;
+            owns_writer = true;
+        }
+        i32 step = cast(sync[0], i32);
+        i32 m = cast(sync[1], i32);
+        if (step < 0)
+        {
+            step = 0;
+        }
+        if (step > 127)
+        {
+            step = 127;
+        }
+        if (owns_writer && m >= 8 && m < 2056)
+        {
+            cache[step * 2048 + m % 2048] = table;
+            if (m == 2055)
+            {
+                valid[step] = 1.0;
+            }
+        }
+
+        f32<2> result = in;
+        if (mode == 1)
+        {
+            result = <table, table>;
+        }
+        else if (mode == 2)
+        {
+            f32 p = fmax(0.0, fmin(1.0, position + posmod[0][0] * amount));
+            i32 s = cast(floor(p * 127.0), i32);
+            if (s > 127)
+            {
+                s = 127;
+            }
+            f32 c = 0.0;
+            if (valid[s] > 0.5)
+            {
+                c = cache[s * 2048 + rd];
+            }
+            result = <c, c>;
+        }
+        rd = rd + 1;
+        if (rd >= 2048)
+        {
+            rd = 0;
+        }
+        out = result;
+    }
+}

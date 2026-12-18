@@ -1,0 +1,559 @@
+{
+  "schemaVersion": 1,
+  "projectId": "elodea-blackstar.wavefilter-grid",
+  "name": "EB WaveFilter",
+  "surface": "grid-module",
+  "target": {
+    "bitwigVersion": "6.1.10",
+    "platform": "macos-arm64"
+  },
+  "identity": {
+    "uuid": "beda6285-5a3e-4704-a2f8-ac7670096359",
+    "creator": "Elodea Blackstar",
+    "category": "Filter"
+  },
+  "presentation": {
+    "type": "grid-module",
+    "description": "EB WaveFilter as a Grid module"
+  },
+  "sources": {
+    "nitro": [
+      "scan.nitro",
+      "ctl.nitro",
+      "down.nitro",
+      "wavefilter.nitro",
+      "mix.nitro",
+      "up.nitro"
+    ],
+    "sksl": [
+      "backdrop.sksl"
+    ],
+    "help": "help.properties"
+  },
+  "adapter": {
+    "type": "external-builder",
+    "argv": [
+      "python",
+      "{workspace}/build.py",
+      "--out",
+      "{output}"
+    ]
+  },
+  "output": {
+    "path": "build/EB WaveFilter Grid.bwmodule",
+    "libraryPath": "EB WaveFilter Grid.bwmodule"
+  },
+  "preflight": {
+    "profile": "source-document",
+    "recallSafetyBySource": {
+      "down.nitro": {
+        "canary": "ready",
+        "arrays": []
+      },
+      "up.nitro": {
+        "canary": "ready",
+        "arrays": []
+      },
+      "mix.nitro": {
+        "canary": "started",
+        "arrays": [
+          {
+            "name": "dl",
+            "requiredBeforeFirstAccess": [
+              "started == 0"
+            ]
+          },
+          {
+            "name": "dr",
+            "requiredBeforeFirstAccess": [
+              "started == 0"
+            ]
+          }
+        ]
+      },
+      "wavefilter.nitro": {
+        "canary": "magic",
+        "arrays": [
+          {
+            "name": "cache",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "valid",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "version",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "xl",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "xr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "dl",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "dr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "sinin",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "sinout",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "kwin",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "qc",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "cs",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "sn",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "rv",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "rlo",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "rhi",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "fb",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "wre",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "wim",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "flr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "fli",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "frr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "fri",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "kr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "ki",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "alr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "ali",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "arr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "ari",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "blr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "bli",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "brr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "bri",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "ynl",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "ynr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "zl",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "zq",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "kp",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "cl",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "cr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "pl",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "pr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "eon",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "em",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "ep",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "eb",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "eh",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "ek",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "efill",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "ekc",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "efp",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "elw",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "etr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "estep",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "hq",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "hfill",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "hdone",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "hsince",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "ht",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "hrho",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "hnl",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "hnr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "hbl",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "hbr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "wkr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "wki",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "cdb",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "cpr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "cpi",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "zr64",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "zi64",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "twc",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "tws",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "sdb",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "csum",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "ddb",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "hgr",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "hgi",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          },
+          {
+            "name": "dcode",
+            "requiredBeforeFirstAccess": [
+              "magic != 714"
+            ]
+          }
+        ]
+      },
+      "ctl.nitro": {
+        "canary": "ready",
+        "arrays": []
+      }
+    }
+  }
+}

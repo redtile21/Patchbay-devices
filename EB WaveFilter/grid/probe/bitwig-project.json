@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "projectId": "elodea-blackstar.grid-probe",
+  "name": "EB Grid Probe",
+  "surface": "grid-module",
+  "target": {
+    "bitwigVersion": "6.1.10",
+    "platform": "macos-arm64"
+  },
+  "identity": {
+    "uuid": "d2a2c0f4-5d4b-4f3e-9b0e-6a7c1f5e2b11",
+    "creator": "Elodea Blackstar",
+    "category": "Filter"
+  },
+  "presentation": {
+    "type": "grid-module",
+    "description": "Elodea Blackstar test module (P1)"
+  },
+  "sources": {
+    "nitro": [
+      "scan.nitro",
+      "down.nitro",
+      "probe.nitro",
+      "up.nitro"
+    ],
+    "sksl": [
+      "backdrop.sksl"
+    ]
+  },
+  "adapter": {
+    "type": "external-builder",
+    "argv": [
+      "python",
+      "{workspace}/build_probe.py",
+      "--out",
+      "{output}"
+    ]
+  },
+  "output": {
+    "path": "build/EB Grid Probe.bwmodule",
+    "libraryPath": "EB Grid Probe.bwmodule"
+  },
+  "preflight": {
+    "profile": "source-document",
+    "recallSafetyBySource": {
+      "probe.nitro": {
+        "canary": "magic",
+        "arrays": [
+          {
+            "name": "cache",
+            "initialization": "write-before-read",
+            "requiredBeforeFirstAccess": [
+              "magic != 613"
+            ],
+            "readGuard": "if (valid[s] > 0.5)"
+          },
+          {
+            "name": "valid",
+            "initialization": "write-before-read",
+            "requiredBeforeFirstAccess": [
+              "magic != 613"
+            ]
+          }
+        ]
+      },
+      "down.nitro": {
+        "canary": "ready",
+        "arrays": []
+      },
+      "up.nitro": {
+        "canary": "ready",
+        "arrays": []
+      }
+    }
+  }
+}

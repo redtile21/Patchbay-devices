@@ -1,0 +1,31 @@
+// EB WaveFilter (Grid module): the jacks added to their knobs, per voice, once per call (DESIGN.md, "Knob + jack").
+// Position: knob + jack x amount, held 0..1 (as Bitwig's wavetable table index module: in + table x table_mod).
+// Cutoff: knob (ln Hz, the device's LOG domain) + jack x amount semitones, held 20 Hz..20 kHz. A pitch signal
+// (1.0 = 120 semitones in the Grid) tracks the keys exactly at amount 120 (bo EQ1's offset, in semitones).
+// A jack reads its left lane, first frame (bo EQ1: freq_in[0][0]); an unpatched jack reads 0.
+component eb_wavefilter_grid_ctl
+{
+    audio_inport f32 position = 0.0;
+    audio_inport f32<2>[4] position_in;
+    audio_inport f32 position_amount = 0.0;
+    audio_inport f32 freq = 6.907755;
+    audio_inport f32<2>[4] freq_in;
+    audio_inport f32 freq_amount = 0.0;
+
+    audio_outport f32 position_out;
+    audio_outport f32 freq_out;
+
+    i32 ready = 0;        // the recall canary the gate asks of a unit with array ports (it holds no state)
+
+    process
+    {
+        if (ready != 1)
+        {
+            ready = 1;
+        }
+        f32 p = position + position_in[0][0] * position_amount;
+        position_out = fmax(0.0, fmin(1.0, p));
+        f32 f = freq + freq_in[0][0] * freq_amount * 0.057762265;    // ln 2 / 12: one semitone in ln Hz
+        freq_out = fmax(2.995732273553991, fmin(9.903487552536127, f));
+    }
+}
