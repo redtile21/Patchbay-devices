@@ -1,0 +1,30 @@
+// EB TableShaper (Grid module): the jacks added to their knobs, once per call (EB WaveFilter Grid's ctl.nitro).
+// Position: knob + jack x amount, held 0..1 (as Bitwig's wavetable table index module: in + table x table_mod).
+// Drive: knob (dB) + jack x amount (dB per unit), held to the knob's range, -24..+24 dB.
+// A jack reads its left lane, first frame (bo EQ1: freq_in[0][0]); an unpatched jack reads 0.
+component eb_tableshaper_grid_ctl
+{
+    audio_inport f32 position = 0.0;
+    audio_inport f32<2>[4] position_in;
+    audio_inport f32 position_amount = 0.0;
+    audio_inport f32 drive = 0.0;
+    audio_inport f32<2>[4] drive_in;
+    audio_inport f32 drive_amount = 0.0;
+
+    audio_outport f32 position_out;
+    audio_outport f32 drive_out;
+
+    i32 ready = 0;        // the recall canary the gate asks of a unit with array ports (it holds no state)
+
+    process
+    {
+        if (ready != 1)
+        {
+            ready = 1;
+        }
+        f32 p = position + position_in[0][0] * position_amount;
+        position_out = fmax(0.0, fmin(1.0, p));
+        f32 d = drive + drive_in[0][0] * drive_amount;
+        drive_out = fmax(-24.0, fmin(24.0, d));
+    }
+}

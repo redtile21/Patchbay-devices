@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "projectId": "elodea-blackstar.tableshaper-grid",
+  "name": "EB TableShaper",
+  "surface": "grid-module",
+  "target": {
+    "bitwigVersion": "6.1.10",
+    "platform": "macos-arm64"
+  },
+  "identity": {
+    "uuid": "f0aff715-09de-491b-96ad-c08f4493ff41",
+    "creator": "Elodea Blackstar",
+    "category": "Distortion"
+  },
+  "presentation": {
+    "type": "grid-module",
+    "description": "EB TableShaper as a Grid module"
+  },
+  "sources": {
+    "nitro": [
+      "scan.nitro",
+      "ctl.nitro",
+      "down.nitro",
+      "tableshaper.nitro",
+      "mix.nitro",
+      "up.nitro"
+    ],
+    "sksl": [
+      "backdrop.sksl"
+    ],
+    "help": "help.properties"
+  },
+  "adapter": {
+    "type": "external-builder",
+    "argv": [
+      "python",
+      "{workspace}/build.py",
+      "--out",
+      "{output}"
+    ]
+  },
+  "output": {
+    "path": "build/EB TableShaper Grid.bwmodule",
+    "libraryPath": "EB TableShaper Grid.bwmodule"
+  },
+  "preflight": {
+    "profile": "source-document",
+    "recallSafetyBySource": {
+      "down.nitro": {
+        "canary": "ready",
+        "arrays": []
+      },
+      "up.nitro": {
+        "canary": "ready",
+        "arrays": []
+      },
+      "ctl.nitro": {
+        "canary": "ready",
+        "arrays": []
+      },
+      "tableshaper.nitro": {
+        "canary": "magic",
+        "arrays": [
+          {
+            "name": "cache",
+            "requiredBeforeFirstAccess": [
+              "magic != 613"
+            ]
+          },
+          {
+            "name": "gcum",
+            "requiredBeforeFirstAccess": [
+              "magic != 613"
+            ]
+          },
+          {
+            "name": "valid",
+            "requiredBeforeFirstAccess": [
+              "magic != 613"
+            ]
+          },
+          {
+            "name": "phys",
+            "requiredBeforeFirstAccess": [
+              "magic != 613"
+            ]
+          },
+          {
+            "name": "cout",
+            "requiredBeforeFirstAccess": [
+              "magic != 613"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

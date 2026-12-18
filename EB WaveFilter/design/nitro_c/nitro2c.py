@@ -6,6 +6,10 @@ import re
 import sys
 
 EXPORT = os.environ.get("NITRO_C_EXPORT") == "1"   # member state as exported globals (for inspection)
+# `mono` members (one copy for all voices of a Grid atom): "" (default) one voice, mono is plain state; "extern" this
+# unit is one voice of several and its mono members are the shared globals mono_<name> (declared extern); "defs" emit
+# only the definitions of those globals (link once, with the voices)
+MONO = os.environ.get("NITRO_C_MONO", "")
 
 
 def strip_comments(s):
@@ -58,7 +62,7 @@ def translate(src, prefix):
     s = strip_comments(src)
     body = s[s.index("{", s.index("component")) + 1:s.rindex("}")]
     ports = {}
-    out = ["#include <tgmath.h>", f"float {prefix}_sr = 48000.0f;"]
+    out = ["#include <tgmath.h>", "#include <stdbool.h>", f"float {prefix}_sr = 48000.0f;"]
     lines = body.split("\n")
     rest = []
     for ln in lines:
@@ -78,6 +82,27 @@ def translate(src, prefix):
         else:
             rest.append(ln)
     s = "\n".join(rest)
+    # mono members: names and declarations at depth 0
+    monos, depth0 = {}, 0
+    for ln in s.split("\n"):
+        st = strip_comments(ln).strip()
+        if depth0 == 0:
+            m = re.match(r"mono\s+(f32|i32|f64|bool)(?:\[(\d+)\])?\s+(\w+)\s*(=\s*[^;]*)?;", st)
+            if m:
+                monos[m.group(3)] = m.groups()
+        depth0 += ln.count("{") - ln.count("}")
+    s = re.sub(r"^(\s*)mono\s+", r"\1", s, flags=re.M)
+    if MONO:
+        for name in sorted(monos, key=len, reverse=True):
+            s = re.sub(rf"(?<![\w.]){name}(?!\w)", f"mono_{name}", s)
+    if MONO == "defs":
+        cts = {"f32": "float", "i32": "int", "f64": "double", "bool": "int"}
+        d = ["#include <tgmath.h>"]
+        for name, (typ, n, _, init) in monos.items():
+            iv = casts(init.replace("=", "").strip()) if init else ""
+            iv = re.sub(r"\btrue\b", "1", re.sub(r"\bfalse\b", "0", iv))
+            d.append(f"{cts[typ]} mono_{name}" + (f"[{n}]" if n else "") + (f" = {iv}" if iv else "") + ";")
+        return "\n".join(d) + "\n"
     for name in sorted(ports, key=len, reverse=True):
         s = re.sub(rf"(?<![\w.]){name}(?!\w)", f"{prefix}_{name}", s)
     s = s.replace("EC.samplerate", f"{prefix}_sr")
@@ -93,6 +118,7 @@ def translate(src, prefix):
     s = "\n".join(lines)
     s = re.sub(r"\breset\s*\{", f"void {prefix}_reset(void) {{", s)
     s = re.sub(r"\bprocess\s*\{", f"void {prefix}_process(void) {{", s)
+    s = re.sub(r"\bstop\s*\{", f"void {prefix}_stop(void) {{", s)
     # vectors: f32<2> x = y;  ->  float x[2]; x[0] = y[0]; ...
     s = re.sub(r"f32<(\d)>\s+(\w+)\s*=\s*([\w]+);",
                lambda m: f"float {m.group(2)}[{m.group(1)}]; " + " ".join(
@@ -104,7 +130,12 @@ def translate(src, prefix):
         st = ln.strip()
         if depth == 0 and st:
             m = re.match(r"(f32|i32|f64)\[(\d+)\]\s+(\w+);", st)
-            if m:
+            mm = re.match(r"(?:f32|i32|f64|bool)(?:\[\d+\])?\s+(mono_\w+)\b", st)
+            if MONO == "extern" and mm:
+                ct = {"f32": "float", "i32": "int", "f64": "double", "bool": "int"}[st.split()[0].split("[")[0]]
+                arr = re.match(r"\w+\[(\d+)\]", st)
+                ln = f"extern {ct} {mm.group(1)}" + (f"[{arr.group(1)}]" if arr else "") + ";"
+            elif m:
                 ct = {"f32": "float", "i32": "int", "f64": "double"}[m.group(1)]
                 ln = ("" if EXPORT else "static ") + f"{ct} {m.group(3)}[{m.group(2)}];"
             elif re.match(r"(f32|i32|f64|bool)\s+\w+\s*(=.*)?;", st):
@@ -118,7 +149,10 @@ def translate(src, prefix):
     s = re.sub(r"\bf32\b", "float", s)
     s = re.sub(r"\bi32\b", "int", s)
     s = re.sub(r"\bbool\b", "int", s)
-    return "\n".join(out) + "\n" + s + "\n"
+    # prototypes, so a function may call one defined further down (Nitro allows it)
+    protos = [m.group(1) + ";" for m in re.finditer(r"^\s*((?:static )?(?:float|int|double|void) \w+\([^)]*\))\s*$", s, re.M)
+              if not re.search(r"_(process|reset|stop)\(", m.group(1))]
+    return "\n".join(out) + "\n" + "\n".join(protos) + "\n" + s + "\n"
 
 
 if __name__ == "__main__":
