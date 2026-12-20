@@ -17,7 +17,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
-PARSER = Path(os.environ.get("BLUEPRINT", Path.home() / "Developer/bitwig-blueprint-work/bitwig-devices-blueprint")) \
+PARSER = Path(os.environ.get("BLUEPRINT", Path.home() / "dev/bitwig-devices-blueprint")) \
     / "tools/document_codec/target/release/bwmodule-parser"
 MODES = ("Smooth", "Tone", "Heavy", "Mids")
 

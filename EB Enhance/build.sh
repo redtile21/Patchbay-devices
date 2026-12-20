@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds EB Enhance (macOS, Bitwig 6.1.7) into build/EB Enhance.bwdevice.
+# Builds EB Enhance (macOS, Bitwig 6.1.10) into build/EB Enhance.bwdevice.
 #
 # The build tools are in a checkout of polarity/bitwig-devices-blueprint ($BLUEPRINT). The device also uses the EB unit
 # framework (devices/eb-unit, eb-gain, common), which patchbay-mods' channel-strip/build-devices.sh puts into that
@@ -9,11 +9,11 @@
 # Usage: sh build.sh [--install]
 #   --install  also copies the device into Patchbay Launcher's device folder for testing (restart Bitwig to load it).
 #              The Launcher's next sync of redtile21/Patchbay-devices may remove it again.
-# A release copies build/EB Enhance.bwdevice into ../Bitwig-6.1.7/ (that's what the Launcher offers).
+# A release copies build/EB Enhance.bwdevice into ../Bitwig-6.1.10/ (that's what the Launcher offers).
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
-BP=${BLUEPRINT:-$HOME/Developer/bitwig-blueprint-work/bitwig-devices-blueprint}
-BITWIG=6.1.7
+BP=${BLUEPRINT:-$HOME/dev/bitwig-devices-blueprint}
+BITWIG=6.1.10
 NAME="EB Enhance"
 INPUTS="$BP/local/host-tools/macos-arm64-bitwig-$BITWIG/compiler-inputs.json"
 PY="$BP/.venv/bin/python"
@@ -40,7 +40,7 @@ echo "built $OUT"
 
 if [ "${1:-}" = "--install" ]; then
   [ -d "$LAUNCHER" ] || { echo "INSTALL_FAILED: no Launcher device folder at $LAUNCHER"; exit 1; }
-  cp "$OUT" "$LAUNCHER/"
+  cp "$OUT" "$HERE/build/$NAME.help.properties" "$LAUNCHER/"   # the help is read by the Framework Device Help mod
   echo "installed in $LAUNCHER (restart Bitwig)"
 fi
 echo BUILD_OK

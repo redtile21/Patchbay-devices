@@ -9,6 +9,7 @@ ROOT = HERE.parents[1]
 sys.path[:0] = [str(HERE), str(ROOT), str(ROOT / "scripts"), str(ROOT / "devices" / "eb-unit")]
 
 import compiler_profiles, project_contracts
+import help
 from spec import SPEC
 from unit_document2 import document
 from devices.common.document_graph import run
@@ -104,11 +105,17 @@ def main() -> int:
         compiled = staging / "unit.nitrobin"
         compiler_profiles.compile_source(HERE / nitro, compiled, args.compiler_inputs)
         source = staging / "device.json"
-        source.write_text(json.dumps(big_knob(document(SPEC, project, compiled.read_bytes(),
-                          (HERE / sksl).read_text(encoding="utf-8"))), ensure_ascii=False), encoding="utf-8")
+        doc = big_knob(document(SPEC, project, compiled.read_bytes(), (HERE / sksl).read_text(encoding="utf-8")))
+        source.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
         candidate = staging / output.name
         run([str(codec), "from-json", str(source), str(candidate)])
         candidate.replace(output)
+    # the F1 help texts next to the device (read by the Framework Device Help mod); every help ID needs one
+    missing = help.help_ids_used(doc) - set(help.TEXT)
+    unused = {k for k in help.TEXT if k.count(".") >= 2} - help.help_ids_used(doc)
+    if missing or unused:
+        raise SystemExit(f"help texts: missing {sorted(missing)}, not on the panel {sorted(unused)} (source/help.py)")
+    output.with_name(f"{project['name']}.help.properties").write_text(help.properties(project["name"]), encoding="utf-8")
     print(f"{hashlib.sha256(output.read_bytes()).hexdigest()}  {output}")
     return 0
 

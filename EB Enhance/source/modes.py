@@ -1,4 +1,4 @@
-"""EB Enhance voicings: what Amount = 100% means in each mode. gen.py (Nitro) and ref.py (Python) both read this.
+"""EB Enhance voicings: what Amount = 100% means in each mode. gen.py reads this.
 
 The four modes follow the character of the A-D presets of FL Studio's Soundgoodizer (Maximus): which bands compress,
 widths, crossovers, saturation. Thresholds are in dBFS and were set on real mixes and drums peaking at -6 dBFS so the
@@ -19,9 +19,13 @@ Amount scales every gain, ratio, width and drive from neutral (0%) to these valu
 """
 CEIL_DB = -0.3  # output ceiling, dBFS
 LIM_DB = -0.2   # lookahead limiter threshold, dB relative to the ceiling (the ceiling itself is a hard bound it never reaches)
-LIM_LA = 1.0    # lookahead, ms (the wet and dry paths are delayed by this much)
+LIM_LA = 1.0    # lookahead, ms (at most LIM_DELAY samples, so 0.5 ms at 192 kHz)
+LIM_DELAY = 96  # the limiter's audio delay in samples at every rate (a declared latency can't be given in ms)
+LATENCY = 102   # the whole device's delay, declared to Bitwig: LIM_DELAY and the oversampling filters (test_dsp.py latency)
 LIM_REL = 100.0 # release, ms
-LIM_MAX = 250   # most lookahead samples (buffer size; 1 ms at 192 kHz fits)
+SMOOTH = 0.007  # Amount, Mix, Output, Punch: three one-poles of this, s
+GLIDE = 0.03    # a mode change moves every setting below from the old mode's value to the new one's, s
+OS_FADE = 0.01  # 4x fades in and out, s
 AMOUNT_FULL = 60.0  # Amount (%) where a mode reaches the values below; higher pushes past them
 DRIVE_MAX = 2.5     # the drive (saturation and limiter) is 2x the Amount fraction: 1 at 30%, 2 at 60%, capped here (from 75%)
 PUNCH_ATT = (30.0, 25.0, 15.0, 30.0)  # Punch (for drums): compressor attack at least this, ms, for low, mid, high, master,

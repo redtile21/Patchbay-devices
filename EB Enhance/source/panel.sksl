@@ -1,15 +1,10 @@
 // audioLow:    low, mid, high band gain reduction, output level: each lane (now * 256 + hold) / 65536, 0..240 steps
 //              (gain reduction 0..12 dB, levels -60..+6 dB)
-// audioMedium: (mode + amount * 0.99) / 4, input level (packed as above), unused, master compressor + limiter reduction (0..1 = 0..12 dB)
+// audioMedium: (mode + amount * 0.99) / 4, input level (packed as above), input and output peak (tenths of a dB from -60,
+//              (in * 1024 + out) / 2^20), master compressor + limiter reduction (0..1 = 0..12 dB)
 uniform float4 audioLow;
 uniform float4 audioMedium;
 
-float sdseg(float2 p, float2 a, float2 b) {
-    float2 pa = p - a;
-    float2 ba = b - a;
-    float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.);
-    return length(pa - ba * h);
-}
 // Monoline sans-serif digit in a 1 x 2 box; d < 0 draws nothing.
 float digit(float2 q, float d) {
     if (d < 0.) return 0.;
@@ -126,8 +121,6 @@ float number(float2 p, float2 o, float h, float val) {
     return lit;
 }
 
-// @frame
-
 const float MT = 22.;
 const float MB = 186.;
 const float MH = 164.;
@@ -194,8 +187,9 @@ half4 main(float2 fragCoord) {
     // Master: the master compressor's and the limiter's reduction together (0..12 dB), red.
     color = grbar(p, color, 162., 186., float2(cl, 0.), float3(.95, .32, .20));
     // Header: input peak, the mode's name, output peak.
-    float ipk = inl.y * 66. - 60.;
-    float opk = ou.y * 66. - 60.;
+    float pks = floor(audioMedium.z * 1048576. + .5);
+    float ipk = floor(pks / 1024.) * .1 - 60.;
+    float opk = mod(pks, 1024.) * .1 - 60.;
     if (number(p, float2(4., 6.), 10., ipk) > .5) color = numcol(ipk, -.1);
     if (number(p, float2(204., 6.), 10., opk) > .5) color = numcol(opk, -.1);
     float w = 0.;

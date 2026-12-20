@@ -24,12 +24,13 @@ project = {
     "adapter": {"type": "external-builder", "argv": ["python", "{workspace}/build.py", "--out", "{output}"]},
     "output": {"path": f"build/windows-6.1.3/{meta.NAME}.bwdevice", "libraryPath": f"{meta.NAME}.bwdevice"},
     "preflight": {"profile": "bitwig-6.1.3-hybrid", "expectedNitroInputs": 1 + len(SPEC["decimals"]) + len(SPEC["choices"]) + len(SPEC.get("toggles", [])),
+                  "expectedSkSLShaders": 2,  # BACKDROP (texture) and PANEL_DRAWING (display)
                   "expectedNitroOutputs": 1 + SPEC.get("vectors", 1), "maxDrawingVectors": SPEC.get("vectors", 1), "requiredAudioInputSourceClassId": 1371,
                   "requiredDelayCompensationInputSourceClassId": 154, "requiredProxyInputCount": 2,
                   "requireSkiaCompiler": True, **SPEC.get("preflight_extra", {}),
                   "controlContract": {"schema": 1, "shaderRole": "non-interactive-display", "controls": controls}},
 }
 (HERE / "bitwig-project.json").write_text(json.dumps(project, indent=2) + "\n")
-overlay = {"extends": "bitwig-project.json", "target": {"bitwigVersion": "6.1.7", "platform": "macos-arm64"},
-           "output": {"path": f"build/macos-6.1.7/{meta.NAME}.bwdevice", "libraryPath": f"{meta.NAME}.bwdevice"}}
-(HERE / "bitwig-project.macos-6.1.7.json").write_text(json.dumps(overlay, indent=2) + "\n")
+overlay = {"extends": "bitwig-project.json", "target": {"bitwigVersion": "6.1.10", "platform": "macos-arm64"},
+           "output": {"path": f"build/macos-6.1.10/{meta.NAME}.bwdevice", "libraryPath": f"{meta.NAME}.bwdevice"}}
+(HERE / "bitwig-project.macos-6.1.10.json").write_text(json.dumps(overlay, indent=2) + "\n")
