@@ -8,19 +8,30 @@ units, a character stage, loudness metering and automatic gain match, all on one
 
 ![EB BlackStrip on a track](images/strip.png)
 
-Version 0.9.3. Built and tested with **Bitwig Studio 6.1.10 on macOS** with Patchbay (BML) loader 0.36. The mod ships
+Version 1.0.0. Built and tested with **Bitwig Studio 6.1.10 on macOS** with Patchbay (BML) loader 0.36. The mod ships
 with Bitwig's Windows 6.1.4 names, which Patchbay translates for any Bitwig it has a map for, so it also loads on
-Windows; Windows is new since 0.9.2 and not yet tested much (see [Limits](#limits)).
+Windows; Windows is not yet tested much (see [Limits](#limits)).
 
-**New in 0.9.3:**
-- The expanded view docks in the device panel, like The Grid's, instead of floating above Bitwig's window. Bitwig's
-  undock button still gives it its own window, and the view remembers which you chose.
-- Deleting the track or group that holds the strip closes the expanded view (it could crash Bitwig before).
-- A unit dragged or browsed into a slot shows in the expanded view straight away; the view's first size is right
-  on non-Retina and Windows screens.
-- The devices are built for Bitwig 6.1.10: a NaN or infinite input sample becomes silence instead of silencing a
-  unit, the EQ and De-esser no longer use a Nitro layout that crashes on Windows, and the EQ curve sits at 0 dB in
-  the middle of its display. Bitwig 6.1.7 to 6.1.9 keep the 0.9.2 devices.
+**New in 1.0:**
+- **A hardware look** on every device: steel faceplates read left to right from input to output, needle meters for
+  in and out, knobs that click between settings instead of dropdowns, and lamps for switches. The EQ and De-esser show
+  EB Visualizer's spectrum in warm tones.
+- **Every unit rebuilt:** knobs and switches move without clicks, and units that delay the signal tell Bitwig, which
+  compensates (the strip adds up its slots' delays).
+  - EB Limiter: true-peak limiting with a fixed lookahead delay of 320 samples (6.7 ms at 48 kHz).
+  - EB Saturation and EB Clipper: always oversampled (2x, or 4x with the 4X lamp) and anti-aliased.
+  - EB Compressor: Input, Auto makeup, a Peak/RMS detector, and level and gain-reduction history over the curve.
+  - EB Gate: lookahead and an expander Ratio. EB Transient: lookahead, Ceiling, Mix and Output.
+  - EB De-esser: Relative detection (works the same at any level) and Listen.
+  - EB Gain: Bass Mono and DC Cut. EB EQ: cleaner bands and smoother frequency knobs.
+- **The strip:** **L** (Learn) replaces Match and sets Out once; exact loudness windows and true peak; loudness targets
+  -6 to -16 LUFS; Character changes no longer click.
+- **EB Visualizer:** six displays, four at a time, with a spectrogram and a goniometer.
+- **Presets** rebuilt for 1.0.
+
+**Updating from 0.9:** a project saved with 0.9 keeps the old look until you insert the devices again from the
+browser (Bitwig saves each device's display code with the project). The EQ's frequency knobs, the Gate's SC HPF and the
+De-esser's Freq are new parameters in 1.0, so those settings go back to their defaults in old projects.
 
 ## What you get
 
@@ -34,11 +45,13 @@ reduction on dynamics units, and three macro knobs linked to the unit's main con
   adds it before the slots as well, like a console's input and output stages.
 - **A/B**: two complete versions of the strip. The first flip makes B a copy of A.
 - **2x**: oversampling for the Character stage and every Saturation and Clipper unit in the strip.
-- **Out** and **Match** (right column): Match keeps the output as loud as the input (K-weighted short-term
-  loudness), so you hear the processing, not a level change. Out trims on top.
-- **Output meter**: peak, short-term loudness (LUFS), integrated loudness (INT, against a target of -14, -16 or
-  -23 LUFS, with a reset button), true peak, match gain and stereo correlation.
-- **Expanded view**: the window icon in the device header opens all six units side by side, at full size.
+- **Out** and **L** (Learn, right column): click **L** while the music plays. It measures about five seconds of sound, then
+  sets Out so the output is as loud as the input, and you hear the processing, not a level change. L is orange while it
+  learns; click it again to cancel. The gain is an ordinary Out setting, saved with the project. After changing
+  settings, learn again.
+- **Output meter**: peak, short-term loudness (LUFS), integrated loudness (INT, against a target of -6, -8, -10,
+  -14 or -16 LUFS, with a reset button), true peak, match gain and stereo correlation.
+- **Expanded view**: the window icon in the device header opens all six units at full size, one slot to a row.
 
 ![The expanded view](images/expanded.png)
 
@@ -46,20 +59,22 @@ reduction on dynamics units, and three macro knobs linked to the unit's main con
 
 | Unit | What it does |
 |---|---|
-| EB Gain | Gain, pan, width, polarity per channel, mono check. |
-| EB EQ | High-pass and low-pass (6/12/24 dB), four bands (low and high shelf or bell), Clean, Console and Passive modes, Air shelf at 14 kHz, spectrum behind the curve. |
-| EB Compressor | VCA, Opto, FET and Vari-Mu modes; threshold, ratio, attack, release, knee, makeup, mix, sidechain high-pass, stereo link, Peak or RMS detector. |
-| EB Saturation | Tape, Tube, Soft Clip, Hard Clip, Transformer, Console, Exciter, Diode Si, Diode Ge; drive, bias, tone, mix, auto gain, 2x oversampling. |
-| EB Limiter | Transparent, Punchy and Loud modes; ceiling, release, lookahead, stereo link, auto release, true peak. |
-| EB Gate | Gate or expander; threshold, range, hysteresis, attack, hold, release, sidechain high-pass. |
-| EB De-esser | Split (only the band above the frequency) or Wide; spectrum with the response on top. |
-| EB Transient | Attack and sustain, Fast, Medium or Slow. |
-| EB Clipper | Ceiling, softness, tilt, Delta (hear what is removed), auto gain, 2x oversampling. |
+| EB Gain | Gain, pan, width, polarity per channel, mono check, Bass Mono (mono below a frequency), DC Cut. |
+| EB EQ | High-pass and low-pass (6/12/24 dB), four bands (low and high shelf or bell), Clean, Console and Passive modes, Air shelf, spectrum behind the curve. |
+| EB Compressor | VCA, Opto, FET and Vari-Mu modes; input, threshold, ratio, attack, release, knee, makeup (or Auto), mix, sidechain high-pass, stereo link, Peak or RMS detector; level history over the curve. |
+| EB Saturation | Tape, Tube, Soft Clip, Hard Clip, Transformer, Console, Exciter, Diode Si, Diode Ge; drive, bias, tone, mix, output, auto gain, 2x or 4x oversampling. |
+| EB Limiter | Transparent, Punchy and Loud modes; input, ceiling, release, lookahead, stereo link, auto release, true peak. |
+| EB Gate | Gate or expander (with ratio); threshold, range, hysteresis, attack, hold, release, sidechain high-pass, lookahead. |
+| EB De-esser | Split (only the band above the frequency) or Wide; Relative or Absolute detection, Listen; spectrum with the response on top. |
+| EB Transient | Attack and sustain, Fast, Medium or Slow; ceiling, mix, output. |
+| EB Clipper | Input, tilt, ceiling, softness, Delta (hear what is removed), auto gain, 2x or 4x oversampling. |
 
 ![The nine units](images/units.png)
 
-**EB Visualizer**: spectrum, scrolling waveform, level history (RMS and peak, about six seconds) and a stereo field
-of eight bands by pan, level and width, with a correlation bar. It can sit in a strip slot or on its own.
+**EB Visualizer**: six displays, four on screen at a time, chosen with the buttons on its left: spectrum (with the
+strongest tone's note), spectrogram, waveform, level history (momentary LUFS and peak), goniometer, and a stereo field in
+eight bands. Colour carries information: level runs from blue (quiet) to red (loud), the waveform is red, green or blue
+for low, mid or high pitch, and the stereo displays go from green (mono) to red (out of phase).
 
 ![EB Visualizer](images/visualizer.png)
 
@@ -83,7 +98,7 @@ You need Bitwig Studio 6.1.10 or later (macOS or Windows) and Patchbay with load
    Notifications, Nitro Devices).
 2. **The devices.** In **Sources → Devices**, add `redtile21/Patchbay-devices`. In **Devices**, install the eleven EB
    devices. The Launcher adds their folder to Patchbay's Device Folders.
-3. **The presets.** The Launcher doesn't handle presets. Download `EB-BlackStrip-0.9.3.zip` (step 2 below) and copy
+3. **The presets.** The Launcher doesn't handle presets. Download `EB-BlackStrip-1.0.0.zip` (step 2 below) and copy
    its `Presets/EB BlackStrip` folder into your Bitwig library's presets folder.
 4. Press **Load**. In Bitwig, find **EB BlackStrip** in the device browser and drop it on a track.
 
@@ -91,13 +106,13 @@ You need Bitwig Studio 6.1.10 or later (macOS or Windows) and Patchbay with load
 
 Two downloads, from [patchbay-mods/channel-strip/releases](https://github.com/redtile21/patchbay-mods/tree/main/channel-strip/releases):
 
-- `eb-strip-console-0.9.3.zip`: the mod.
-- `EB-BlackStrip-0.9.3.zip`: the devices (Bitwig 6.1.10) and presets.
+- `eb-strip-console-1.0.0.zip`: the mod.
+- `EB-BlackStrip-1.0.0.zip`: the devices (Bitwig 6.1.10) and presets.
 
-1. **The mod.** In the Patchbay window, go to **Mods**, click **Add Mod…** and pick `eb-strip-console-0.9.3.zip`
+1. **The mod.** In the Patchbay window, go to **Mods**, click **Add Mod…** and pick `eb-strip-console-1.0.0.zip`
    (don't unpack it). Tick **Devices: EB Strip Console**. Ticking it also ticks the frameworks it needs (Actions and
    Menus, Notifications, Nitro Devices), which come with Patchbay.
-2. **The devices.** Unpack `EB-BlackStrip-0.9.3.zip` somewhere permanent, for example your Documents folder. In
+2. **The devices.** Unpack `EB-BlackStrip-1.0.0.zip` somewhere permanent, for example your Documents folder. In
    Patchbay, open **Device Folders** under Tools and add its `Devices` folder.
 3. **The presets.** Copy the `Presets/EB BlackStrip` folder into your Bitwig library's presets folder
    (`~/Documents/Bitwig Studio/Library/Presets/` by default; Bitwig's Settings > Locations shows yours).
@@ -112,8 +127,7 @@ contents, and restart Bitwig.
   session, so switching Compressor → Limiter → Compressor brings your compressor settings back.
 - Turn the slot's three knobs, or open the unit itself (click the slot in the device chain, or use the expanded view)
   for all its controls.
-- Use **Match** while you work so louder doesn't sound better, then turn it off and set **Out** for the level you
-  want.
+- Click **L** (Learn) after a change so louder doesn't sound better, then set **Out** for the level you want.
 - Put a **Visualizer** in the last slot to watch the strip's output, or on its own on a bus.
 - Right-click a track: **EB Strip: Open Expanded View** opens the selected track's strip in the expanded view.
 
@@ -131,9 +145,10 @@ contents, and restart Bitwig.
   knobs, swap arrows, A/B, the 2x switch for the slots, the expanded view and the F1 text don't.
 - **Session-only memory.** A/B snapshots and remembered settings per unit type last until Bitwig quits; the strip
   itself (units and settings) saves with the project as usual.
-- **Saved projects keep their own copy of each device.** After you update the devices, an existing project shows the
-  old version until you insert the device again from the browser.
-- **2x oversampling** delays the signal by a few samples; the Limiter's lookahead adds its own delay.
+- **Saved projects keep their own copy of each device's display.** After you update the devices, an existing
+  project shows the old look until you insert the device again from the browser.
+- **Delay.** The Limiter (320 samples), Gate and Transient (96 samples), Saturation and Clipper (8 samples) and the
+  strip's 2x delay the signal; Bitwig compensates it, as for any plug-in with latency.
 
 ## Build from source
 
