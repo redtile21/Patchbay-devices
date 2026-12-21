@@ -62,7 +62,7 @@
             "native"
           ],
           "inputOwner": "native",
-          "knobSize": 3,
+          "knobSize": 2,
           "gestures": [
             "drag",
             "reset"
@@ -99,21 +99,17 @@
         },
         {
           "parameter": "MODE",
-          "widgetClass": 1714,
+          "widgetClass": 1687,
           "drawOwners": [
             "native"
           ],
           "inputOwner": "native",
+          "knobSize": 1,
           "gestures": [
-            "select"
+            "drag",
+            "reset"
           ],
-          "defaultNormalized": 0.0,
-          "statesNormalized": [
-            0.0,
-            0.3333333333333333,
-            0.6666666666666666,
-            1.0
-          ]
+          "defaultNormalized": 0.0
         }
       ]
     }

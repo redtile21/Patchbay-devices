@@ -127,15 +127,18 @@ component eb_enhance
     f32 c_o = -1000.0;
     f32 ksm = 0.0;
     f32 k_env = 0.0;
+    f32 k_vu = 0.0;
     f32 k_lim = 0.0;
     f32 p_sr = 0.0;
     f32 osf = 0.0;
     f32 in_env = 0.0;
     f32 in_pk = 0.0;
     i32 in_t = 0;
+    f32 in_vu = 0.0;
     f32 ou_env = 0.0;
     f32 ou_pk = 0.0;
     i32 ou_t = 0;
+    f32 ou_vu = 0.0;
     i32 glide = 0;
     i32 md = 0;
     i32 ln = 0;
@@ -877,9 +880,11 @@ component eb_enhance
         in_env = 0.0;
         in_pk = 0.0;
         in_t = 0;
+        in_vu = 0.0;
         ou_env = 0.0;
         ou_pk = 0.0;
         ou_t = 0;
+        ou_vu = 0.0;
         wp = 0;
         dq_head = 0;
         dq_count = 0;
@@ -1228,6 +1233,7 @@ component eb_enhance
             }
             ksm = 1.0 - exp(-1.0 / (0.007 * sr));
             k_env = exp(-1.0 / (0.3 * sr));
+            k_vu = 1.0 - exp(-1.0 / (0.065 * sr));  // the needles: 99 % in 300 ms
             k_lim = exp(-1.0 / (0.1 * sr));
             hold_n = cast(5.0 * sr, i32);
             ln = cast(bound(floor(0.001 * sr + 0.5), 1.0, 96.0), i32);
@@ -2636,6 +2642,8 @@ component eb_enhance
             ou_pk = ou_env;
             ou_t = 0;
         }
+        in_vu = in_vu + k_vu * (in_env - in_vu);
+        ou_vu = ou_vu + k_vu * (ou_env - ou_vu);
         lm_min = fmin(lm_min, lm_g);
         disp_n = disp_n + 1;
         if (disp_n >= 32)
@@ -2644,8 +2652,8 @@ component eb_enhance
             f32 fall = 16.0 / sr;
             f32 in_pd = 8.685889638 * log(fmax(0.000001, in_pk));
             f32 ou_pd = 8.685889638 * log(fmax(0.000001, ou_pk));
-            f32 in_p = (floor(bound((8.685889638 * log(fmax(0.000001, in_env)) + 60.0) / 66.0, 0.0, 1.0) * 240.0 + 0.5) * 256.0 + floor(bound((in_pd + 60.0) / 66.0, 0.0, 1.0) * 240.0 + 0.5)) / 65536.0;
-            f32 ou_p = (floor(bound((8.685889638 * log(fmax(0.000001, ou_env)) + 60.0) / 66.0, 0.0, 1.0) * 240.0 + 0.5) * 256.0 + floor(bound((ou_pd + 60.0) / 66.0, 0.0, 1.0) * 240.0 + 0.5)) / 65536.0;
+            f32 in_p = (floor(bound((8.685889638 * log(fmax(0.000001, in_vu)) + 60.0) / 66.0, 0.0, 1.0) * 240.0 + 0.5) * 256.0 + floor(bound((in_pd + 60.0) / 66.0, 0.0, 1.0) * 240.0 + 0.5)) / 65536.0;
+            f32 ou_p = (floor(bound((8.685889638 * log(fmax(0.000001, ou_vu)) + 60.0) / 66.0, 0.0, 1.0) * 240.0 + 0.5) * 256.0 + floor(bound((ou_pd + 60.0) / 66.0, 0.0, 1.0) * 240.0 + 0.5)) / 65536.0;
             f32 lo_now = bound(-lo_gr / 12.0, 0.0, 1.0);
             lo_hold = fmax(lo_now, lo_hold - fall);
             f32 lo_p = (floor(bound(lo_now, 0.0, 1.0) * 240.0 + 0.5) * 256.0 + floor(bound(lo_hold, 0.0, 1.0) * 240.0 + 0.5)) / 65536.0;

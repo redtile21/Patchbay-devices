@@ -105,7 +105,9 @@ def main() -> int:
         compiled = staging / "unit.nitrobin"
         compiler_profiles.compile_source(HERE / nitro, compiled, args.compiler_inputs)
         source = staging / "device.json"
-        doc = big_knob(document(SPEC, project, compiled.read_bytes(), (HERE / sksl).read_text(encoding="utf-8")))
+        doc = document(SPEC, project, compiled.read_bytes(), (HERE / sksl).read_text(encoding="utf-8"))
+        if "retro" not in SPEC:     # the retro look (common/retro.py) places and draws its own knobs
+            doc = big_knob(doc)
         source.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
         candidate = staging / output.name
         run([str(codec), "from-json", str(source), str(candidate)])

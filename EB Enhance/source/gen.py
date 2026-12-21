@@ -213,12 +213,13 @@ def main():
         for i in (1, 2, 3):
             var("f32", f"{n}{i}", "0.0", keep=True)
     for n, v in (("lmh", 1.0), ("clip_g", 1.0), ("out_g", 1.0), ("c_a", -1000.0), ("c_p", -1000.0), ("c_o", -1000.0),
-                 ("ksm", 0.0), ("k_env", 0.0), ("k_lim", 0.0), ("p_sr", 0.0), ("osf", 0.0)):
+                 ("ksm", 0.0), ("k_env", 0.0), ("k_vu", 0.0), ("k_lim", 0.0), ("p_sr", 0.0), ("osf", 0.0)):
         var("f32", n, f(v), keep=True)
     for n in ("in", "ou"):
         var("f32", f"{n}_env", "0.0")
         var("f32", f"{n}_pk", "0.0")
         var("i32", f"{n}_t", "0")
+        var("f32", f"{n}_vu", "0.0")  # the needle: the level smoothed as a VU meter (display only)
     for n in ("glide", "md", "ln", "hold_n"):
         var("i32", n, "0", keep=True)
     for n in ("wp", "dq_head", "dq_count", "disp_n"):
@@ -306,6 +307,7 @@ def main():
 {J}}}
 {J}ksm = 1.0 - exp(-1.0 / ({f(SMOOTH)} * sr));
 {J}k_env = exp(-1.0 / (0.3 * sr));
+{J}k_vu = 1.0 - exp(-1.0 / (0.065 * sr));  // the needles: 99 % in 300 ms
 {J}k_lim = exp(-1.0 / ({f(LIM_REL * 0.001)} * sr));
 {J}hold_n = cast(5.0 * sr, i32);
 {J}ln = cast(bound(floor({f(LIM_LA * 0.001)} * sr + 0.5), 1.0, {f(LIM_DELAY)}), i32);
@@ -475,6 +477,7 @@ def main():
 """)
     body.append(peak_hold("in", "in_env", "fmax(fabs(x[0]), fabs(x[1]))"))
     body.append(peak_hold("ou", "ou_env", "fmax(fabs(y[0]), fabs(y[1]))"))
+    body.append(f"{I}in_vu = in_vu + k_vu * (in_env - in_vu);\n{I}ou_vu = ou_vu + k_vu * (ou_env - ou_vu);\n")
     body.append(f"""{I}lm_min = fmin(lm_min, lm_g);
 {I}disp_n = disp_n + 1;
 {I}if (disp_n >= {DISP})
@@ -485,7 +488,7 @@ def main():
 {J}f32 ou_pd = {db('ou_pk')};
 """)
     for n in ("in", "ou"):
-        body.append(packed(n, f"({db(n + '_env')} + 60.0) / 66.0", f"({n}_pd + 60.0) / 66.0"))
+        body.append(packed(n, f"({db(n + '_vu')} + 60.0) / 66.0", f"({n}_pd + 60.0) / 66.0"))  # the needle and the peak
     for b in BANDS:
         body.append(f"{J}f32 {b}_now = bound(-{b}_gr / 12.0, 0.0, 1.0);\n{J}{b}_hold = fmax({b}_now, {b}_hold - fall);\n")
         body.append(packed(b, f"{b}_now", f"{b}_hold"))

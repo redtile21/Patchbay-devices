@@ -9,9 +9,14 @@ controls = []
 big = SPEC.get("big_knob")
 for d in SPEC["decimals"]:
     controls.append({"parameter": d[1], "widgetClass": 1687, "drawOwners": ["native"], "inputOwner": "native",
-                     "knobSize": big[1] if big and d[0] == big[0] else SPEC.get("knob_size", 3), "gestures": ["drag", "reset"], "defaultNormalized": (d[4] - d[2]) / (d[3] - d[2])})
+                     "knobSize": SPEC["retro"]["knobs"][d[1]]["size"] if "retro" in SPEC else big[1] if big and d[0] == big[0] else SPEC.get("knob_size", 3), "gestures": ["drag", "reset"], "defaultNormalized": (d[4] - d[2]) / (d[3] - d[2])})
 for c in SPEC["choices"]:
     n = len(c[2])
+    if c[1] in SPEC.get("integer_choices", {}):    # a stepped knob on an integer parameter (eb-unit integer_parameter)
+        controls.append({"parameter": c[1], "widgetClass": 1687, "drawOwners": ["native"], "inputOwner": "native",
+                         "knobSize": SPEC["retro"]["knobs"][c[1]]["size"], "gestures": ["drag", "reset"],
+                         "defaultNormalized": c[3] / (n - 1)})
+        continue
     controls.append({"parameter": c[1], "widgetClass": 1714, "drawOwners": ["native"], "inputOwner": "native",
                      "gestures": ["select"], "defaultNormalized": c[3] / (n - 1),
                      "statesNormalized": [i / (n - 1) for i in range(n)]})

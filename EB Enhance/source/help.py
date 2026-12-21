@@ -34,9 +34,10 @@ TEXT = {
         "of all in Tone. Uses more CPU; the delay stays the same."),
     "eb.enhance.panel_drawing": (
         "Meters",
-        "IN and OUT are the levels, with the highest peak of the last five seconds as a line and in dB above; the number "
-        "turns orange from 0 dB.\n\nL, M and H show how much the low, mid and high band are turned down, and MSTR the "
-        "master compressor and the limiter together, each from the top down to 12 dB.\n\nThe mode's name is in the middle."),
+        "The IN and OUT meters' needles move at a VU meter's speed over -40 to +6 dB, red above 0; the figure above each "
+        "is the highest peak of the last five seconds, red over 0 dB.\n\nLOW, MID and HIGH show how much each band is "
+        "turned down, and MSTR the master compressor and the limiter together, each from the top down to 12 dB, with "
+        "the held value lit.\n\nThe mode's name is at the top."),
 }
 
 
