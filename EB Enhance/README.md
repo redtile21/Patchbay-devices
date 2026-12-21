@@ -16,6 +16,9 @@ The voicing is 0.9's; saved settings carry over.
 - A corrupt sample from an earlier device no longer silences it.
 - About a quarter to a half less CPU.
 - The peak numbers read above +6 dB and hold for five seconds. F1 help for every control.
+- A hardware look to match the EB BlackStrip units: needle meters for in and out, the four bands' reduction as LED
+  ladders, a Mode knob that clicks between Smooth, Tone, Heavy and Mids, and lamps for Punch and 4x.
+- Presets rebuilt for 1.0.
 
 A project saved with 0.9 opens with its settings, but Bitwig keeps the old display code with it. For the new display, note your
 settings, delete the device and add it again.
