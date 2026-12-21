@@ -51,7 +51,9 @@ def build(template, name, values):
             f["value#310"]["value"] = float(v)
         elif "#303" in f:
             f["#303"]["value"] = bool(v)
-        elif "value#627" in f:
+        elif "value#816" in f:            # a stepped knob (Bitwig 6 saves it as an index byte)
+            f["value#816"]["value"] = MODES.index(v)
+        elif "value#627" in f:            # a dropdown (Inits saved before 1.0's hardware look)
             f["value#627"]["value"] = MODES.index(v)
         else:
             raise SystemExit(f"{name}: {ident} has no value field")
