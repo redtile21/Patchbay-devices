@@ -927,3 +927,11 @@ Sound fixes only: same controls, panel and shaders, so presets and saved project
 
 Tests: `test_nitro.py finite` and `autogain` (both fail on rev 12); everything else as before. The Grid module (rev 2)
 uses the same Nitro.
+
+## Rev 14: dB knobs showed NaN (2026-12-21)
+
+Bitwig showed NaN on dB knobs below 0 (live, 2026-12-21; released versions too). They had unit DECIBEL on the LINEAR
+domain, where Bitwig appears to take the value for a gain and show 20 log10 of it. Now domain and engine domain are both
+DECIBEL (1), as Filar's Output (polarity/bitwig-devices, tests/test_filar.py): `decibels()` in the document builders.
+Stored values and what the Nitro receives stay in dB. Origin 3: the knob's arc starts at the default, 0 dB.
+Here: Output, and the Grid module's (rev 3) Input. No change to the sound. Tried in Bitwig 6.1.10 (2026-12-21): works.

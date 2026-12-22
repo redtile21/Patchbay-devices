@@ -35,6 +35,16 @@ ENGINE_TIP = ("Engine. Mono: the filter exactly as EB WaveFilter, every control 
               "slightly differently")
 
 
+def decibels(vt):
+    """A value in dB: domain and engine domain DECIBEL with unit DECIBEL (polarity's Filar, Output), so Bitwig shows the
+    stored dB and the Nitro still gets dB. With the LINEAR domain Bitwig takes the value for a gain and shows its
+    20 log10: NaN below zero (live, 2026-12-21). Origin 3: the arc starts at the default, 0 dB."""
+    vt["domain#294"] = v("Byte", 1)
+    vt["engine_domain#295"] = v("Byte", 1)
+    vt["value_origin#3014"] = v("Byte", 3)
+    vt["unit#296"] = v("Byte", 2)
+
+
 def settings(connections=(), *, poly=False):
     return v("Object", obj(236, "component_settings", {
         "desktop_settings#612": v("Object", obj(17, "desktop_settings", {
@@ -95,6 +105,8 @@ def document(spec, identity, bins, profile, table_ref_json, backdrop_sksl, *, po
                 vt["engine_domain#295"] = v("Byte", spec["log_engine_domain"])
         if d[1] in spec.get("units", {}):
             vt["unit#296"] = v("Byte", spec["units"][d[1]])
+            if spec["units"][d[1]] == 2:
+                decibels(vt)
         decs[d[1]] = atom
     toggles = {t[1]: u.boolean_parameter(t[0], t[1], t[2]) for t in spec["toggles"]}
     choices = {c[1]: u.indexed_parameter(c[0], c[1], c[2], c[3]) for c in spec["choices"]}
@@ -103,7 +115,7 @@ def document(spec, identity, bins, profile, table_ref_json, backdrop_sksl, *, po
     pos_amount["fields"]["value_type#702"]["value"]["fields"]["unit#296"] = v("Byte", 1)          # percent
     freq_amount = u.parameter("Cutoff Amount", "FREQ_AMOUNT", -120.0, 120.0, 24.0, 1)            # semitones
     in_gain = u.parameter("Input", "INPUT", -24.0, 24.0, 0.0, 1)                                 # dB, down.nitro
-    in_gain["fields"]["value_type#702"]["value"]["fields"]["unit#296"] = v("Byte", 2)
+    decibels(in_gain["fields"]["value_type#702"]["value"]["fields"])
 
     jack_audio = jack_in("IN", "In", SIGNAL)
     jack_pos = jack_in("POSITION_IN", "Position", PURPLE)     # the Grid's phase colour
