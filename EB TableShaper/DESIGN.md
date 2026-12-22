@@ -726,8 +726,43 @@ Checked in Bitwig 6.1.10 by ear (2026-12-21).
 
 Tests: `test_nitro.py mixsteps`, `finite`, `autogain` (they fail on rev 1). The Grid module (rev 2) uses the same Nitro.
 
-**Found, not fixed: `loadclick` depends on where the scan is when the table loads.** scan.nitro has no reset, so in the
-harness its position carries over from the tests before. Tube Asym -> Sine Fold gives -0.8 dB run alone and up to
-+7.6 dB (limit 6) after other tests; rev 1 gives the same numbers in the same order. In Bitwig a table can load at any
-scan position, so the bigger burst can happen there too. Next step: run `loadclick` over many scan positions and look
-at the worst one.
+`loadclick` turned out to depend on where the scan is when the table loads: fixed in rev 3.
+
+## Rev 3: table loads with Auto Gain, dB knobs (2026-12-21)
+
+Tried in Bitwig 6.1.10 (2026-12-21): works. No new controls; presets and saved projects need nothing.
+
+**The burst on a table load** (rev 2: Tube Asym -> Sine Fold up to +7.8 dB over the tables' own, over 6 dB at half of 64
+scan positions) was not a click: with Auto Gain off it was gone. Three causes:
+1. *Auto Gain kept the old table's gain* until its 0.3 s follower caught up. Now 64 recent inputs of the curve per channel
+   are kept with what the curve playing then made of them (`ub`, `uy`, uneven spacing over 0.6 s). When a curve is
+   swapped (not when Position moves across steps), `recurve` runs them through the new one, and the output follower
+   moves by the difference in energy over the crossfade. Comparing with the old curve at the current Position instead
+   counted a sweep's change twice.
+2. *The curve's DC offset jumped*, and the 8 Hz DC blocker took 20 ms to settle: a low thump, which Auto Gain raised.
+   The blockers now move with the offset, over the crossfade. loadclick (above 10 kHz) couldn't see this one.
+3. *A curve change during a crossfade started a new one* and dropped up to 95 % of the old curve at once (in half the
+   runs). It now waits for the running one. The crossfade is at most 1024 samples (15 ms up to 68 kHz), so a buffer
+   is never written while it is still faded from (possible before at 192 kHz).
+
+Output level against the input's, 0.6 s after a load, 50 ms windows, worst of 12 scan positions and 2 drives:
+
+| Load | Position still, rev 2 | rev 3 | Position sweeping, rev 2 | rev 3 |
+|---|---|---|---|---|
+| Tube Asym -> Sine Fold | -0.1 to +9.2 dB | -0.5 to +1.0 | -2.7 to +8.8 | -1.4 to +1.2 |
+| Soft to Fold -> Bit Steps | -9.5 to +0.4 | -0.5 to +0.6 | -11.6 to +0.2 | -5.0 to +0.2 |
+| Bit Steps -> Harmonic Morph | -0.7 to +6.9 | -1.1 to +0.8 | -12.6 to +6.6 | -2.0 to +6.4 |
+| Sine Fold -> Tube Asym | -11.6 to +0.3 | -1.0 to +0.9 | -12.5 to +0.2 | -2.5 to +0.5 |
+
+What's left while sweeping is probably Auto Gain's ordinary lag behind Position (Harmonic Morph's steps differ by 20 dB; with no
+load at all the same sweep is -10.8 to +2.1 dB).
+
+Tests: `loadclick` now runs 12 scan positions (worst -0.2 dB, limit 3), new `loadlevel`; the harness starts the scan at a
+chosen place, so results no longer depend on the order of the tests. ref.py has no table loads in its signal path, so it
+is unchanged. C build at 4x: 22 ms per second of audio (18 before, a rough figure).
+
+**dB knobs.** Bitwig showed NaN on dB knobs below 0 (live, 2026-12-21; released versions too). They had unit DECIBEL on the LINEAR
+domain, where Bitwig appears to take the value for a gain and show 20 log10 of it. Now domain and engine domain are both
+DECIBEL (1), as Filar's Output (polarity/bitwig-devices, tests/test_filar.py): `decibels()` in the document builders.
+Stored values and what the Nitro receives stay in dB. Origin 3: the knob's arc starts at the default, 0 dB.
+Here: Drive, Tone and Output, and the Grid module's (rev 3) Drive Amount.

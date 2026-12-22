@@ -32,6 +32,16 @@ TOP, PANEL_HEIGHT = u.TOP, u.PANEL_HEIGHT
 LATENCY = 8     # every Quality is padded to about this (gen.LATENCY, ref.PAD); mix.nitro's dry paths match
 
 
+def decibels(vt):
+    """A value in dB: domain and engine domain DECIBEL with unit DECIBEL (polarity's Filar, Output), so Bitwig shows the
+    stored dB and the Nitro still gets dB. With the LINEAR domain Bitwig takes the value for a gain and shows its
+    20 log10: NaN below zero (live, 2026-12-21). Origin 3: the arc starts at the default, 0 dB."""
+    vt["domain#294"] = v("Byte", 1)
+    vt["engine_domain#295"] = v("Byte", 1)
+    vt["value_origin#3014"] = v("Byte", 3)
+    vt["unit#296"] = v("Byte", 2)
+
+
 def table_reference():
     """The default table, Bitwig's factory Analog/Saw Softening, as a wavetable_reference (class 3843), copied from EB
     WaveFilter (the form Bitwig 6.1.10 wrote into a Poly Grid preset, with the file's name, package path, MD5 and
@@ -203,6 +213,8 @@ def document(spec, project, scan_bin, shaper_bin, mix_bin, backdrop_shader, tile
                 vt["engine_domain#295"] = v("Byte", spec["log_engine_domain"])
         if d[1] in spec.get("units", {}):
             vt["unit#296"] = v("Byte", spec["units"][d[1]])
+            if spec["units"][d[1]] == 2:
+                decibels(vt)
     tgs = [u.boolean_parameter(t[0], t[1], t[2]) for t in spec.get("toggles", [])]
     chs = [u.indexed_parameter(c[0], c[1], c[2], c[3]) for c in spec["choices"]]
     by_id = {d[1]: atom for d, atom in zip(spec["decimals"], decs)}

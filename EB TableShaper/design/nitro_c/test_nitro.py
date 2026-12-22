@@ -1,5 +1,5 @@
 """Runs EB TableShaper's own Nitro (translated to C by nitro2c.py, built by build.sh) against ref.py.
-Run: sh build.sh && uv run --with numpy python test_nitro.py [ref|steps|clean|switch|late|swap|jitter|loadclick|stress|scope|mixsteps|finite|autogain|all]"""
+Run: sh build.sh && uv run --with numpy python test_nitro.py [ref|steps|clean|switch|late|swap|jitter|loadclick|stress|scope|mixsteps|finite|autogain|loadlevel|all]"""
 from __future__ import annotations
 
 import ctypes
@@ -22,6 +22,7 @@ F32P = ctypes.POINTER(ctypes.c_float)
 SHAPERS = td.SHAPERS
 OUR = Path(__file__).resolve().parents[2] / "tables"     # our own tables (source/tables.py)
 FAILS = []
+SCAN = 128 * 2 * 2064      # one whole walk of scan.nitro, samples
 KEYS = ("position", "drive", "bias", "spread", "tone", "mix", "output", "autogain", "quality")
 
 
@@ -35,9 +36,12 @@ def check(name, ok, detail=""):
         FAILS.append(name)
 
 
-def device(frames, x, params, frames2=None, swap=None, warm=12000, lat=0, sr=SR, fresh=True):
-    """x: n x 2; params: dict (constant) or n x 9 array. Returns (out, wet), each n x 2."""
+def device(frames, x, params, frames2=None, swap=None, warm=12000, lat=0, sr=SR, fresh=True, start=0):
+    """x: n x 2; params: dict (constant) or n x 9 array. Returns (out, wet), each n x 2.
+    start: how many samples the scan is into its walk (0 to SCAN) when the warm-up begins."""
     n = len(x)
+    if fresh:
+        LIB.scanstart(ctypes.c_int(start))
     if isinstance(params, dict):
         p = {**ref.DEFAULTS, **params}
         row = [float(p[k]) for k in KEYS]
@@ -198,7 +202,8 @@ def t_jitter():
 def t_loadclick():
     """A table loaded while music plays and Position sweeps (the live test's pops, 2026-12-16): the change is
     crossfaded, every step swapped in whole and the pass that straddles the change dropped, so the high-frequency
-    bursts stay within 6 dB of the louder of the two tables' own (the new one within ref.NEAR steps of Position)."""
+    bursts stay within 3 dB of the louder of the two tables' own (the new one within ref.NEAR steps of Position),
+    wherever the scan is when the table loads (12 places; rev 2: up to +7.8 dB, over 6 at half of them)."""
     if not OUR.exists():
         print("  skip  load click")
         return
@@ -208,7 +213,6 @@ def t_loadclick():
     p[:, 0] = 0.3 + 0.3 * np.sin(2 * np.pi * 0.5 * np.arange(n) / SR)
     for first, second in (("Tube Asym", "Sine Fold"), ("Soft to Fold", "Bit Steps"), ("Bit Steps", "Harmonic Morph")):
         a, b = ref.read_wt(OUR / f"{first}.wt"), ref.read_wt(OUR / f"{second}.wt")
-        e = hf_bursts(device(a, x, p, frames2=b, swap=int(SR), warm=12 * 48000)[0][:, 0])
         ea = hf_bursts(device(a, x, p, warm=12 * 48000)[0][:, 0])
         # the new table as it is, and 8 steps either side (a near step read where Position was stands in alone for
         # up to 0.1 s while Position moves: ref.NEAR)
@@ -218,8 +222,37 @@ def t_loadclick():
             q[:, 0] = np.clip(q[:, 0] + off, 0, 1)
             eb = np.maximum(eb, hf_bursts(device(b, x, q, warm=12 * 48000)[0][:, 0]))
         k = int(SR) // 96
-        worst = 10 * np.log10(e[k - 5:k + 50].max() / max(ea[k - 5:k + 50].max(), eb[k - 5:k + 50].max()))
-        check(f"{first} -> {second}: load while playing", worst < 6.0, f"burst {worst:+.1f} dB vs the tables' own")
+        own = max(ea[k - 5:k + 50].max(), eb[k - 5:k + 50].max())
+        worst = max(10 * np.log10(hf_bursts(device(a, x, p, frames2=b, swap=int(SR), warm=12 * 48000, start=s)[0][:, 0])
+                                  [k - 5:k + 50].max() / own) for s in scan_starts(12))
+        check(f"{first} -> {second}: load while playing", worst < 3.0, f"burst {worst:+.1f} dB vs the tables' own")
+
+
+def scan_starts(count):
+    return [int(s) for s in np.random.default_rng(1).integers(0, SCAN, count)]
+
+
+def t_loadlevel():
+    """Auto Gain across a table load while music plays, Position still: the output stays at the input's level (50 ms
+    windows, over the 0.6 s after the load), wherever the scan is. Rev 2 kept the old table's gain (+9.2 to -11.6 dB),
+    and a jump in the curve's DC offset thumped through the DC blocker."""
+    n = int(1.7 * SR)
+    x = music(2.0)[:n] * 0.5
+    ones = np.ones(2400) / 2400
+
+    def level(y):
+        return np.sqrt(np.convolve(y * y, ones, "same")[::240])[202:325]
+    pairs = (("Tube Asym", "Sine Fold"), ("Sine Fold", "Tube Asym"), ("Bit Steps", "Harmonic Morph"))
+    for first, second in pairs:
+        a, b = ref.read_wt(OUR / f"{first}.wt"), ref.read_wt(OUR / f"{second}.wt")
+        hi, lo = -99.0, 99.0
+        for drive in (0.0, 12.0):
+            for s in scan_starts(6):
+                y, _ = device(a, x, _row(n, position=0.35, drive=drive), frames2=b, swap=int(SR), warm=12 * 48000, start=s)
+                e = 20 * np.log10(level(y[:, 0]) / level(x[:, 0]))
+                hi, lo = max(hi, e.max()), min(lo, e.min())
+        check(f"{first} -> {second}: level after a load", hi < 2.0 and lo > -2.0, f"{lo:+.1f} to {hi:+.1f} dB of the input's")
+
 
 def t_stress():
     """Every knob moving for 4 s on folds (Quality changing every 0.5 s), a table change half way: finite, under the safety's ceiling. And the time
@@ -436,8 +469,7 @@ def t_autogain():
 
 
 TESTS = {"ref": t_ref, "steps": t_steps, "clean": t_clean, "switch": t_switch, "late": t_late, "swap": t_swap, "jitter": t_jitter, "loadclick": t_loadclick, "stress": t_stress, "scope": t_scope,
-         # last: loadclick depends on where the scan is when the table loads (DESIGN.md, "Rev 2"), so the order matters
-         "mixsteps": t_mixsteps, "finite": t_finite, "autogain": t_autogain}
+         "mixsteps": t_mixsteps, "finite": t_finite, "autogain": t_autogain, "loadlevel": t_loadlevel}
 
 if __name__ == "__main__":
     which = sys.argv[1:] or ["all"]

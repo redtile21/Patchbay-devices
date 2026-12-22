@@ -12,6 +12,8 @@ python3 "$HERE/check_locals.py" "$SRC/tableshaper.nitro" "$SRC/scan.nitro" "$SRC
 for t in 0 1 2 3 4 5 6 7; do python3 "$HERE/nitro2c.py" "$SRC/tile$t.nitro" X$t "$B/x$t.c"; done
 python3 "$HERE/nitro2c.py" "$SRC/tableshaper.nitro" T "$B/t.c"
 python3 "$HERE/nitro2c.py" "$SRC/scan.nitro" S "$B/s.c"
+# the scan starts afresh and moves on k samples (it has no reset; the tests choose where it is when a table loads)
+echo 'void scanstart(int k) { magic = 0; for (int i = 0; i < k; i++) S_process(); }' >> "$B/s.c"
 python3 "$HERE/nitro2c.py" "$SRC/mix.nitro" M "$B/m.c"
 clang -O2 -shared -fPIC ${SANITIZE:-} -Wno-unused-variable -o "$B/libts.dylib" "$B/t.c" "$B/s.c" "$B/m.c" "$B"/x?.c "$HERE/harness.c"
 echo "$B/libts.dylib"
