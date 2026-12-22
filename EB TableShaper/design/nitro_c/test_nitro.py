@@ -1,5 +1,5 @@
 """Runs EB TableShaper's own Nitro (translated to C by nitro2c.py, built by build.sh) against ref.py.
-Run: sh build.sh && uv run --with numpy python test_nitro.py [ref|steps|clean|switch|late|swap|stress|all]"""
+Run: sh build.sh && uv run --with numpy python test_nitro.py [ref|steps|clean|switch|late|swap|jitter|loadclick|stress|scope|mixsteps|finite|autogain|all]"""
 from __future__ import annotations
 
 import ctypes
@@ -364,7 +364,80 @@ def t_scope():
               f"within a code (worst {os_.max():.0f}), marker {gm[0].astype(int).tolist()} want {wm.astype(int).tolist()}")
 
 
-TESTS = {"ref": t_ref, "steps": t_steps, "clean": t_clean, "switch": t_switch, "late": t_late, "swap": t_swap, "jitter": t_jitter, "loadclick": t_loadclick, "stress": t_stress, "scope": t_scope}
+def _row(n, **kw):
+    p = {**ref.DEFAULTS, **kw}
+    return np.tile(np.array([float(p[k]) for k in KEYS], np.float32), (n, 1))
+
+
+def t_mixsteps():
+    """Mix and Output automated in 512-sample steps: smoothed as ref.py. Three 2 ms one-poles (EB WaveFilter's, so an
+    LFO on Output still follows to about 40 Hz) leave -61 dB of noise on an Output sweep; 0.1.0, unsmoothed, -47 dB."""
+    n = int(2 * SR)
+    t = np.arange(n) / SR
+    fr = ref.read_wt(OUR / "Soft to Fold.wt")
+    s = 0.5 * np.sin(2 * np.pi * 1000 * t)
+    x = np.stack([s, s], 1)
+    for name, col, a, b, base in (("Output", 6, 0.0, -12.0, {}), ("Mix", 5, 1.0, 0.0, {"position": 0.7, "drive": 6.0})):
+        p = _row(n, autogain=False, **base)
+        ramp = np.interp(t, [0.5, 1.5], [a, b])
+        p[:, col] = ramp[(np.arange(n) // 512) * 512]
+        out, _ = device(fr, x, p, warm=12 * 48000)
+        kw = {**base, name.lower(): p[:, col].astype(float)}
+        want, _, _ = ref.process(ref.cache_from_frames(fr), x, autogain=False, **kw)
+        e = err_db(out[12000:], want[12000:])
+        check(f"{name} in 512-sample steps, vs ref.py", e < -70, f"{e:.1f} dB")
+        if name == "Output":
+            Z = np.abs(np.fft.rfft(out[24000:72000, 0] * np.hanning(48000))) ** 2
+            m = np.ones(len(Z), bool)
+            m[:20] = m[940:1061] = False
+            r = 10 * math.log10(Z[m].sum() / Z.sum())
+            check("Output steps: noise beside a 1 kHz sine", r < -58, f"{r:.1f} dB")
+
+
+def t_finite():
+    """One NaN or infinite input sample becomes silence and leaves nothing behind (0.1.0: an infinite one silenced its
+    channel, and the mixer kept it over a reset)."""
+    n = int(3 * SR)
+    fr = ref.identity_table(2)
+    s = 0.5 * np.sin(2 * np.pi * 220 * np.arange(n) / SR)
+    x = np.stack([s, s], 1)
+    clean, _ = device(fr, x, _row(n))
+    for bad in (np.nan, np.inf, -np.inf):
+        z = x.copy()
+        z[24000, 0] = bad
+        y, _ = device(fr, z, _row(n))
+        ok = bool(np.isfinite(y).all())
+        d = td.db(td.rms(y[-24000:]) / td.rms(clean[-24000:])) if ok else math.nan
+        check(f"one {bad} sample", ok and abs(d) < 0.05, f"level afterwards {d:+.3f} dB")
+
+
+def t_autogain():
+    """The Auto Gain button glides (no jump), and music starting after silence starts at the right level (0.1.0: 3.8 dB
+    too loud over the first 32 samples)."""
+    n = int(2 * SR)
+    fr = ref.read_wt(OUR / "Soft to Fold.wt")
+    s = 0.5 * np.sin(2 * np.pi * 50 * np.arange(n) / SR)
+    x = np.stack([s, s], 1)
+    base = dict(position=0.7, drive=-12.0)
+    p = _row(n, **base)
+    # the louder of the two settings' own steepest step
+    steady = max(np.abs(np.diff(device(fr, x, _row(n, autogain=a, **base))[0][72000:, 0])).max() for a in (True, False))
+    worst = 0.0
+    for ph in range(0, 960, 120):
+        q = p.copy()
+        q[72000 + ph:, 7] = 0
+        worst = max(worst, np.abs(np.diff(device(fr, x, q)[0][71000:, 0])).max())
+    check("Auto Gain button: no jump", worst < 1.2 * steady, f"largest step {worst / steady:.2f} of the steady signal's")
+    m = music(2.0)
+    m[:48000] = 0
+    on, off = (device(fr, m, _row(n, autogain=a))[0] for a in (True, False))
+    d = td.db(td.rms(on[48008:48040]) / td.rms(off[48008:48040]))
+    check("music after silence: first 32 samples", abs(d) < 1.5, f"{d:+.2f} dB")
+
+
+TESTS = {"ref": t_ref, "steps": t_steps, "clean": t_clean, "switch": t_switch, "late": t_late, "swap": t_swap, "jitter": t_jitter, "loadclick": t_loadclick, "stress": t_stress, "scope": t_scope,
+         # last: loadclick depends on where the scan is when the table loads (DESIGN.md, "Rev 2"), so the order matters
+         "mixsteps": t_mixsteps, "finite": t_finite, "autogain": t_autogain}
 
 if __name__ == "__main__":
     which = sys.argv[1:] or ["all"]

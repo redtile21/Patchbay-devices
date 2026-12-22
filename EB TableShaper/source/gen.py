@@ -267,6 +267,8 @@ component eb_tableshaper
     f32 tur = 0.0;
     f32 agin = 0.0;
     f32 agout = 0.0;
+@AGDECL@    f32 agon_g = 0.0;     // Auto Gain's share, 0 to 1: the button glides over 30 ms
+    f32 agstep = 0.0;
     f32 aga = 0.0;
     f32 ta = 0.0;
     f32 posa = 0.0;
@@ -670,6 +672,12 @@ component eb_tableshaper
             tur = 0.0;
             agin = 0.0;
             agout = 0.0;
+@AGCLEAR@            agstep = 1.0 / (0.03 * sr);
+            agon_g = 0.0;
+            if (agon)
+            {
+                agon_g = 1.0;
+            }
             dpk = 0.0;
             dpr = exp(-1.0 / (0.3 * sr));
             i32 cj = 0;
@@ -801,12 +809,22 @@ component eb_tableshaper
 
         f32 xl = x[0];
         f32 xr = x[1];
-        if (xl != xl || xr != xr)
+        // A NaN or infinite sample (from an earlier device) would stick in the filters and the Auto Gain followers: it
+        // becomes silence instead, as in every EB 1.0 unit. A comparison with NaN is false.
+        i32 finite_in = 0;
+        if (fabs(xl) < 1000000.0 && fabs(xr) < 1000000.0)
+        {
+            finite_in = 1;
+        }
+        if (finite_in == 0)
         {
             xl = 0.0;
             xr = 0.0;
         }
-        agin = agin + aga * (0.5 * (xl * xl + xr * xr) - agin);
+        // Auto Gain's input level, LATENCY samples late as the shaped signal is (undelayed, it opened too loud after a
+        // silence: +3.8 dB over the first 32 samples)
+        agin = agin + aga * (@AGLAST@ - agin);
+@AGSHIFT@        agd0 = 0.5 * (xl * xl + xr * xr);
         // Tone: EB Saturation's tilt around 1 kHz (ref.tilt)
         tpl = tpl + ta * (xl - tpl);
         tpr = tpr + ta * (xr - tpr);
@@ -827,7 +845,15 @@ component eb_tableshaper
         agout = agout + aga * (0.5 * (wl * wl + wr * wr) - agout);
         if (agon)
         {
-            f32 ag = fmin(15.848931924611133, sqrt(agin / fmax(agout, 0.000000000001)));
+            agon_g = fmin(1.0, agon_g + agstep);
+        }
+        else
+        {
+            agon_g = fmax(0.0, agon_g - agstep);
+        }
+        if (agon_g > 0.0)
+        {
+            f32 ag = 1.0 + agon_g * (fmin(15.848931924611133, sqrt(agin / fmax(agout, 0.000000000001))) - 1.0);
             wl = wl * ag;
             wr = wr * ag;
         }
@@ -1045,16 +1071,65 @@ component eb_tableshaper_mix
 
     audio_outport out;
 
+    f32 m1 = 1.0;
+    f32 m2 = 1.0;
+    f32 m3 = 1.0;
+    f32 o1 = 0.0;
+    f32 o2 = 0.0;
+    f32 o3 = 0.0;
+    f32 sa = 0.0;
+    f32 srinit = 0.0;
+    i32 magic = 0;
+
 @STATES@@Q@
+    reset
+    {
+        magic = 0;
+    }
+
 @FUNCS@    process
     {
         f32<2> w = wet;
         f32<2> d = dry;
-        f32 mx = fmin(fmax(mix, 0.0), 1.0);
-        f32 og = exp(fmin(fmax(output, -24.0), 12.0) * 0.11512925464970229);
+        f32 sr = EC.samplerate;
+        // Mix and Output (dB) through three 2 ms one-poles each, as EB WaveFilter's mix.nitro: Bitwig sends automation
+        // in steps of 128-512 samples, and unsmoothed every step clicked
+        f32 wm = fmin(fmax(mix, 0.0), 1.0);
+        f32 wo = fmin(fmax(output, -24.0), 12.0);
+        if (magic != 613 || sr != srinit)
+        {
+            magic = 613;
+            srinit = sr;
+            sa = 1.0 - exp(-1.0 / (0.002 * sr));
+            m1 = wm;
+            m2 = wm;
+            m3 = wm;
+            o1 = wo;
+            o2 = wo;
+            o3 = wo;
+            minit = 1;
+            mclear2();
+            mclear4();
+            mclear8();
+        }
+        m1 = m1 + sa * (wm - m1);
+        m2 = m2 + sa * (m1 - m2);
+        m3 = m3 + sa * (m2 - m3);
+        o1 = o1 + sa * (wo - o1);
+        o2 = o2 + sa * (o1 - o2);
+        o3 = o3 + sa * (o2 - o3);
+        f32 mx = m3;
+        f32 og = exp(o3 * 0.11512925464970229);
         f32 dl = d[0];
         f32 dr = d[1];
-        if (dl != dl || dr != dr)
+        // A NaN or infinite sample (from an earlier device) would stick in the filters and the Auto Gain followers: it
+        // becomes silence instead, as in every EB 1.0 unit. A comparison with NaN is false.
+        i32 finite_dry = 0;
+        if (fabs(dl) < 1000000.0 && fabs(dr) < 1000000.0)
+        {
+            finite_dry = 1;
+        }
+        if (finite_dry == 0)
         {
             dl = 0.0;
             dr = 0.0;
@@ -1062,7 +1137,12 @@ component eb_tableshaper_mix
 @SWITCH@@PATHS@@FADE@
         f32 wl = w[0];
         f32 wr = w[1];
-        if (wl != wl || wr != wr)
+        i32 finite_wet = 0;
+        if (fabs(wl) < 1000000.0 && fabs(wr) < 1000000.0)
+        {
+            finite_wet = 1;
+        }
+        if (finite_wet == 0)
         {
             wl = 0.0;
             wr = 0.0;
@@ -1201,6 +1281,10 @@ def main():
     decl, funcs, body = paths("s", ("vl", "vr"), lambda ch: shaped[ch])
     shaper = (SHAPER.replace("@STATES@", decl).replace("@Q@", qstate("s")).replace("@FUNCS@", funcs)
               .replace("@SWITCH@", switch("s")).replace("@PATHS@", body).replace("@FADE@", fade("s", "yl", "yr"))
+              .replace("@AGDECL@", "".join(f"    f32 agd{i} = 0.0;\n" for i in range(LATENCY)))
+              .replace("@AGCLEAR@", "".join(f"            agd{i} = 0.0;\n" for i in range(LATENCY)))
+              .replace("@AGSHIFT@", "".join(f"        agd{i} = agd{i - 1};\n" for i in range(LATENCY - 1, 0, -1)))
+              .replace("@AGLAST@", f"agd{LATENCY - 1}")
               .replace("@READOUT@", READOUT).replace("LATENCY", str(LATENCY)).replace("SCOPE_P", str(SCOPE_P)).replace("SCOPE_W", str(SCOPE_W)).replace("SCOPE_CW", str(SCOPE_CW))
               .replace("SCOPE_C", str(SCOPE_C)))
     decl, funcs, body = paths("m", ("dl", "dr"), lambda ch: average_seq)

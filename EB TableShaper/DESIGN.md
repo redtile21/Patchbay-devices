@@ -709,3 +709,25 @@ Position was stands in for up to 0.1 s: a timbre lag, not a click); results +5.7
 check moved from 0.2 to 0.3 s (the dropped pass costs one window). All tests pass. C build at 4x: 18 ms per second.
 
 **Live test 6 re-test (2026-12-16): passed.** "The pops are gone and drive feels right now."
+
+## Rev 2: robustness, Mix/Output smoothing, Auto Gain (2026-12-21)
+
+From the EB 1.0 lessons. Sound fixes only: same controls, panel and shaders, so presets and saved projects need nothing.
+Checked in Bitwig 6.1.10 by ear (2026-12-21).
+
+- **An infinite input sample** becomes silence, as a NaN did (the EB 1.0 units' guard, also on both of mix.nitro's
+  inputs). One used to silence its channel. mix.nitro now has a `reset` block; before, it kept the bad state over a reset.
+- **Mix and Output smoothed**: three 2 ms one-poles each, EB WaveFilter's. Output automated 0 to -12 dB in 512-sample
+  steps, noise beside a 1 kHz sine: -47 dB before, -61 dB now (a smooth sweep: -108 dB). Longer poles would be cleaner
+  but dull an LFO on Output; 2 ms follows to about 40 Hz.
+- **Auto Gain's button glides** over 30 ms.
+- **Auto Gain compares like with like**: the input's level is delayed by LATENCY samples. Music starting after silence
+  was 3.8 dB too loud over its first 32 samples, now 0.8 dB.
+
+Tests: `test_nitro.py mixsteps`, `finite`, `autogain` (they fail on rev 1). The Grid module (rev 2) uses the same Nitro.
+
+**Found, not fixed: `loadclick` depends on where the scan is when the table loads.** scan.nitro has no reset, so in the
+harness its position carries over from the tests before. Tube Asym -> Sine Fold gives -0.8 dB run alone and up to
++7.6 dB (limit 6) after other tests; rev 1 gives the same numbers in the same order. In Bitwig a table can load at any
+scan position, so the bigger burst can happen there too. Next step: run `loadclick` over many scan positions and look
+at the worst one.

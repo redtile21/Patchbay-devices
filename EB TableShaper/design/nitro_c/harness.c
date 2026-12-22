@@ -11,6 +11,7 @@ extern void T_reset(void);
 extern float M_sr, M_wet[2], M_dry[2], M_mix, M_output, M_out[2];
 extern int M_quality;
 extern void M_process(void);
+extern void M_reset(void);
 
 // the scope tiles (tile<n>.nitro), fed the shaper's display as the device wires them
 #define TILE(t) extern float X##t##_sr, X##t##_scope[4], X##t##_head[4], X##t##_d0[4], X##t##_d1[4], X##t##_d2[4]; \
@@ -37,7 +38,7 @@ void run(int n, const float *xl, const float *xr, const float *params, const flo
     S_sr = sr;
     T_sr = sr;
     M_sr = sr;
-    if (fresh) { T_reset(); X0_reset(); X1_reset(); X2_reset(); X3_reset(); X4_reset(); X5_reset(); X6_reset(); X7_reset(); prev = 0.0f; }
+    if (fresh) { T_reset(); M_reset(); X0_reset(); X1_reset(); X2_reset(); X3_reset(); X4_reset(); X5_reset(); X6_reset(); X7_reset(); prev = 0.0f; }
     X0_sr = X1_sr = X2_sr = X3_sr = X4_sr = X5_sr = X6_sr = X7_sr = sr;
     for (int i = -warm; i < n; i++) {
         const float *p = params + NP * (i < 0 ? 0 : i);

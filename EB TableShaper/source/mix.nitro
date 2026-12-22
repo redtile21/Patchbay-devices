@@ -12,6 +12,16 @@ component eb_tableshaper_mix
 
     audio_outport out;
 
+    f32 m1 = 1.0;
+    f32 m2 = 1.0;
+    f32 m3 = 1.0;
+    f32 o1 = 0.0;
+    f32 o2 = 0.0;
+    f32 o3 = 0.0;
+    f32 sa = 0.0;
+    f32 srinit = 0.0;
+    i32 magic = 0;
+
     f32 m2zl0 = 0.0;
     f32 m2zl1 = 0.0;
     f32 m2zl2 = 0.0;
@@ -628,6 +638,11 @@ component eb_tableshaper_mix
     i32 mqold = 1;
     i32 mxf = 512;
     i32 minit = 1;
+
+    reset
+    {
+        magic = 0;
+    }
 
     void mclear2()
     {
@@ -1257,11 +1272,45 @@ component eb_tableshaper_mix
     {
         f32<2> w = wet;
         f32<2> d = dry;
-        f32 mx = fmin(fmax(mix, 0.0), 1.0);
-        f32 og = exp(fmin(fmax(output, -24.0), 12.0) * 0.11512925464970229);
+        f32 sr = EC.samplerate;
+        // Mix and Output (dB) through three 2 ms one-poles each, as EB WaveFilter's mix.nitro: Bitwig sends automation
+        // in steps of 128-512 samples, and unsmoothed every step clicked
+        f32 wm = fmin(fmax(mix, 0.0), 1.0);
+        f32 wo = fmin(fmax(output, -24.0), 12.0);
+        if (magic != 613 || sr != srinit)
+        {
+            magic = 613;
+            srinit = sr;
+            sa = 1.0 - exp(-1.0 / (0.002 * sr));
+            m1 = wm;
+            m2 = wm;
+            m3 = wm;
+            o1 = wo;
+            o2 = wo;
+            o3 = wo;
+            minit = 1;
+            mclear2();
+            mclear4();
+            mclear8();
+        }
+        m1 = m1 + sa * (wm - m1);
+        m2 = m2 + sa * (m1 - m2);
+        m3 = m3 + sa * (m2 - m3);
+        o1 = o1 + sa * (wo - o1);
+        o2 = o2 + sa * (o1 - o2);
+        o3 = o3 + sa * (o2 - o3);
+        f32 mx = m3;
+        f32 og = exp(o3 * 0.11512925464970229);
         f32 dl = d[0];
         f32 dr = d[1];
-        if (dl != dl || dr != dr)
+        // A NaN or infinite sample (from an earlier device) would stick in the filters and the Auto Gain followers: it
+        // becomes silence instead, as in every EB 1.0 unit. A comparison with NaN is false.
+        i32 finite_dry = 0;
+        if (fabs(dl) < 1000000.0 && fabs(dr) < 1000000.0)
+        {
+            finite_dry = 1;
+        }
+        if (finite_dry == 0)
         {
             dl = 0.0;
             dr = 0.0;
@@ -3335,7 +3384,12 @@ component eb_tableshaper_mix
 
         f32 wl = w[0];
         f32 wr = w[1];
-        if (wl != wl || wr != wr)
+        i32 finite_wet = 0;
+        if (fabs(wl) < 1000000.0 && fabs(wr) < 1000000.0)
+        {
+            finite_wet = 1;
+        }
+        if (finite_wet == 0)
         {
             wl = 0.0;
             wr = 0.0;
