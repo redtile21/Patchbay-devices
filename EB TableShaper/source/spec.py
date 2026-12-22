@@ -39,5 +39,5 @@ SPEC = {
     # Each section's F1 help ID (eb.tableshaper.<name>).
     "section_help": ("display", "shaper", "out")},
     "meters": {"in": False, "out": False}, "vectors": 2,
-    "revision": 1,
+    "revision": 3,
 }

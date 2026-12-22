@@ -51,6 +51,10 @@ component eb_wavefilter
     f32 dv = 0.0;
     f32 pold = 0.0;       // the previous point's old value (already overwritten)
     i32 vcnt = 0;         // steps newly read
+    // valid: 0 unread, 0.6 stale (the table before a change), 1 read
+    f32[2048] rbuf;       // the pass being read: copied to the cache only when it is complete
+    i32 rpend = 0;        // a complete pass waits: 1 to be copied, 2 to be dropped (it found a new table)
+    i32 rpst = 0;         // its step
 
     // ---- signal rings
     f32[98304] xl;
@@ -177,6 +181,7 @@ component eb_wavefilter
     f32 pw = 0.0;
     i32 pfb = 0;
     i32 pnone = 0;
+    i32 pstale = 0;       // 1: the table before a change stands in
     i32 bvc = 0;          // vcnt when the job started
     // the last minimum-phase H on the 65536-point grid (bins 0..32767): it doesn't depend on M, so a handover to
     // another octave with nothing else changed takes its bins from here instead of computing it again
@@ -197,6 +202,21 @@ component eb_wavefilter
     f32 lgb = 0.0;
     f32 pin = 0.000000001;
     f32 pout = 0.000000001;
+    f32 agon = 0.0;       // Auto Gain's share, 0 to 1: the button glides over 30 ms
+    // Auto Gain across a table load: with a kernel built from newly read steps, the job works out how much of the recent
+    // input's energy the new curve passes (jst 16-18: a spectrum of the last 16384 samples); pout moves there over the
+    // kernel's crossfade
+    i32 jag = 0;          // the job does that
+    i32 jagj = 0;         // the stage it goes on with
+    f32 jagh = 0.0;       // harmonics per spectrum bin
+    f32 jage = 0.0;       // energy through the curve, and in
+    f32 jagi = 0.0;
+    f32 jagr = 0.0;       // the result, energy out / in; 0: none
+    f32 agr = 0.0;        // the same, waiting for the crossfade to come out (agwait samples, then agn samples of glide)
+    f32 agwait = 0.0;
+    f32 aglen = 1.0;
+    f32 agshift = 0.0;
+    f32 agn = 0.0;
     f32 dsl = 0.0;
     i32 dsil = 1;
     f32[30] dcode;
@@ -546,7 +566,8 @@ component eb_wavefilter
 
     // the cached steps for a frame at Position pos -> ps0, ps1, pw (ref.pick): both steps around it if read, otherwise
     // (after a table change, until the scan reaches pos) the nearest read step below and above, blended by distance,
-    // or the one there is, otherwise the last read
+    // or the one there is, otherwise the last read. Right after a change (under three steps read) a far step doesn't stand
+    // in: the old table's frame plays until one within 8 steps is read (pstale 1)
     void pick(f32 pos)
     {
         f32 fpos = pos * 127.0;
@@ -563,9 +584,16 @@ component eb_wavefilter
         ps0 = s0;
         ps1 = s1;
         pw = fpos - cast(s0, f32);
-        pfb = 0;
         pnone = 0;
-        if (valid[s0] < 0.5 || valid[s1] < 0.5)
+        // back to the old table only if the new one hasn't played yet
+        i32 mayold = 0;
+        if (pfb == 0 || pstale == 1)
+        {
+            mayold = 1;
+        }
+        pfb = 0;
+        pstale = 0;
+        if (valid[s0] < 0.9 || valid[s1] < 0.9)
         {
             pfb = 1;
             // (no && in a loop condition indexes valid[]: Nitro may not short-circuit)
@@ -573,7 +601,7 @@ component eb_wavefilter
             i32 k = s0;
             while (k >= 0)
             {
-                if (valid[k] > 0.5)
+                if (valid[k] > 0.9)
                 {
                     lo = k;
                     k = -1;
@@ -584,12 +612,40 @@ component eb_wavefilter
             k = s1;
             while (k <= 127)
             {
-                if (valid[k] > 0.5)
+                if (valid[k] > 0.9)
                 {
                     hi = k;
                     k = 128;
                 }
                 k = k + 1;
+            }
+            i32 cnt = 0;
+            k = 0;
+            while (k < 128)
+            {
+                if (valid[k] > 0.9)
+                {
+                    cnt = cnt + 1;
+                }
+                k = k + 1;
+            }
+            i32 close = 0;
+            if (lo >= 0 && s0 - lo <= 8)
+            {
+                close = 1;
+            }
+            if (hi <= 127 && hi - s1 <= 8)
+            {
+                close = 1;
+            }
+            if (cnt == 0)
+            {
+                mayold = 1;
+            }
+            if (mayold == 1 && cnt < 3 && close == 0 && valid[s0] > 0.5 && valid[s1] > 0.5)
+            {
+                pstale = 1;
+                return;
             }
             if (lo >= 0 && hi <= 127 && hi > lo)
             {
@@ -1169,6 +1225,11 @@ component eb_wavefilter
                 {
                     jst = 11;
                 }
+                if (jag == 1)
+                {
+                    jagj = jst;
+                    jst = 16;
+                }
                 jpos = 0;
             }
             return 256.0;
@@ -1538,6 +1599,88 @@ component eb_wavefilter
             }
             return 512.0;
         }
+        if (jst == 16)
+        {
+            // Auto Gain: the last 16384 input samples, Hann window (left real, right imaginary)
+            i32 a_16 = jpos;
+            while (a_16 < jpos + 256)
+            {
+                i32 x_16 = xw - a_16;
+                if (x_16 < 0)
+                {
+                    x_16 = x_16 + 98304;
+                }
+                i32 q_16 = a_16 * 4;      // qcos goes to 32768; the window is symmetric
+                if (q_16 > 32768)
+                {
+                    q_16 = 65536 - q_16;
+                }
+                f32 w_16 = 0.5 - 0.5 * qcos(q_16);
+                wkr[a_16] = w_16 * xl[x_16];
+                wki[a_16] = w_16 * xr[x_16];
+                a_16 = a_16 + 1;
+            }
+            jpos = jpos + 256;
+            if (jpos >= 16384)
+            {
+                fftstart(16384, -1.0);
+                jst = 17;
+                jpos = 0;
+            }
+            return 512.0;
+        }
+        if (jst == 17)
+        {
+            i32 used_17 = fftrun(1024);
+            if (fst == 2)
+            {
+                jst = 18;
+                jpos = 1;
+                jage = 0.0;
+                jagi = 0.0;
+            }
+            return cast(used_17, f32);
+        }
+        if (jst == 18)
+        {
+            // each bin's energy (both channels: bins k and -k), in and through the new curve
+            i32 k_18 = jpos;
+            while (k_18 < jpos + 128 && k_18 < 8192)
+            {
+                i32 c_18 = 16384 - k_18;
+                f32 e_18 = wkr[k_18] * wkr[k_18] + wki[k_18] * wki[k_18] + wkr[c_18] * wkr[c_18] + wki[c_18] * wki[c_18];
+                f32 h_18 = cast(k_18, f32) * jagh;
+                f32 d_18 = sdb[0];
+                if (h_18 >= 1023.0)
+                {
+                    d_18 = fmax(sdb[1022] + jsl * lg2(h_18 / 1023.0), -96.0);
+                }
+                else
+                {
+                    if (h_18 > 1.0)
+                    {
+                        i32 i_18 = cast(floor(h_18), i32);
+                        d_18 = sdb[i_18 - 1] + (h_18 - cast(i_18, f32)) * (sdb[i_18] - sdb[i_18 - 1]);
+                    }
+                }
+                jagi = jagi + e_18;
+                jage = jage + e_18 * exp(d_18 * 0.23025850929940458);
+                k_18 = k_18 + 1;
+            }
+            jpos = k_18;
+            if (jpos >= 8192)
+            {
+                jagr = 0.0;
+                if (jagi > 0.001)
+                {
+                    jagr = jage / jagi;
+                }
+                jag = 0;
+                jst = jagj;
+                jpos = 0;
+            }
+            return 512.0;
+        }
         return 1.0;
     }
 
@@ -1687,6 +1830,14 @@ component eb_wavefilter
             }
             fft512(1.0);
             i32 fp = efp[e];
+            if (fp == 0 && jagr > 0.0)
+            {
+                // this block comes out 308 samples after its input: when Auto Gain follows it
+                agr = jagr;
+                jagr = 0.0;
+                agwait = 308.0 - 256.0 * estep[e];
+                aglen = 512.0 * estep[e];
+            }
             i = 0;
             while (i < 256)
             {
@@ -2032,8 +2183,20 @@ component eb_wavefilter
             xw = 0;
             dw = 0;
             kw = 0;
+            rpend = 0;
+            jag = 0;
+            jagr = 0.0;
+            agr = 0.0;
+            agwait = 0.0;
+            agn = 0.0;
+            agshift = 0.0;
             pin = 0.000000001;
             pout = 0.000000001;
+            agon = 0.0;
+            if (autogain)
+            {
+                agon = 1.0;
+            }
             lgf = lfin;
             lga = lfin;
             lgb = lfin;
@@ -2088,40 +2251,70 @@ component eb_wavefilter
                 dv = fmax(dv, fabs(pold - t));
             }
             pold = old;
-            cache[ci] = t;
+            rbuf[m % 2048] = t;
             if (m == 2055 && rcount == 2048)
             {
-                i32 tchg = 0;
-                if (valid[step] > 0.5 && fmin(dz, fmin(dn, dv)) > 0.01)
+                rpst = step;
+                rpend = 1;
+                if (valid[step] > 0.9 && fmin(dz, fmin(dn, dv)) > 0.01)
                 {
-                    tchg = 1;
+                    rpend = 2;
                 }
-                if (valid[step] < 0.5 || tchg == 1)
+            }
+        }
+        // a complete pass goes into the cache at once, but not while the kernel job reads a frame (jst 1)
+        if (rpend > 0 && jst != 1)
+        {
+            if (rpend == 2)
+            {
+                // a new table. Bitwig may have switched to it mid-pass: half old, half new, with a break between that
+                // opened the filter wide (a click as loud as the music, rev 14). The pass is dropped, and every step
+                // is stale until read again
+                i32 vj = 0;
+                while (vj < 128)
+                {
+                    valid[vj] = fmin(valid[vj], 0.6);
+                    vj = vj + 1;
+                }
+            }
+            else
+            {
+                if (valid[rpst] < 0.9)
                 {
                     vcnt = vcnt + 1;
                 }
-                if (valid[step] < 0.5 || chg == 1)
+                if (valid[rpst] < 0.9 || chg == 1)
                 {
-                    version[step] = version[step] + 1.0;
-                }
-                if (tchg == 1)
-                {
-                    i32 vj = 0;
-                    while (vj < 128)
+                    version[rpst] = version[rpst] + 1.0;
+                    i32 cj = 0;
+                    while (cj < 2048)
                     {
-                        valid[vj] = 0.0;
-                        vj = vj + 1;
+                        cache[rpst * 2048 + cj] = rbuf[cj];
+                        cj = cj + 1;
                     }
                 }
-                valid[step] = 1.0;
-                laststep = step;
+                valid[rpst] = 1.0;
+                laststep = rpst;
                 haslast = 1;
             }
+            rpend = 0;
         }
 
         f32<2> x = in;
         f32 xin = x[0];
         f32 xir = x[1];
+        // A NaN or infinite sample (from an earlier device) would stick in the filters and the Auto Gain followers: it
+        // becomes silence instead, as in every EB 1.0 unit. A comparison with NaN is false.
+        i32 finite_in = 0;
+        if (fabs(xin) < 1000000.0 && fabs(xir) < 1000000.0)
+        {
+            finite_in = 1;
+        }
+        if (finite_in == 0)
+        {
+            xin = 0.0;
+            xir = 0.0;
+        }
         if (ini >= 1)
         {
             // clear the input ring, 8192 a sample
@@ -2225,7 +2418,7 @@ component eb_wavefilter
                 // the steps around Position not both read (a table change): rebuild from the nearest read step, and
                 // again as each step arrives
                 i32 fbnow = 0;
-                if (valid[ws0] < 0.5 || valid[ws1] < 0.5)
+                if (valid[ws0] < 0.9 || valid[ws1] < 0.9)
                 {
                     fbnow = 1;
                 }
@@ -2275,7 +2468,17 @@ component eb_wavefilter
                     bv1 = version[ws1];
                     blast = haslast;
                     hasbuilt = 1;
+                    i32 fbwas = pfb;
+                    i32 stwas = pstale;
                     pick(wpos);
+                    // from or to a frame standing in, after a table change: Auto Gain works out the new level
+                    jag = 0;
+                    jagr = 0.0;
+                    if ((fbwas == 1 || pfb == 1) && (pstale == 0 || (fbwas == 1 && stwas == 0)))
+                    {
+                        jag = 1;
+                        jagh = sr / 16384.0 / fq;
+                    }
                     bvc = vcnt;
                     if (start == 2 && differ == 0 && hcv == 1 && wph == 0)
                     {
@@ -2370,12 +2573,52 @@ component eb_wavefilter
             }
 
             // ---- level: auto gain (RMS match over 0.3 s, at most +24 dB), safety (Mix and Output are in mix.nitro)
+            // The followers run whether it is on or not (stopped, they came back with an old level), and the button glides
+            f32 agc = 1.0 - exp(-1.0 / (0.3 * sr));
+            pin = pin + agc * (0.5 * (dryl * dryl + dryr * dryr) - pin);
+            pout = pout + agc * (0.5 * (wl * wl + wr * wr) - pout);
+            // a new table: the output's level goes to what the new curve makes of the recent input, with the crossfade (the
+            // follower alone kept the old table's gain for up to 0.7 s: 21 dB too quiet or 12 dB too loud)
+            if (jagr > 0.0 && jpurp == 2 && nxt >= 0 && xf > 0)
+            {
+                agr = jagr;
+                jagr = 0.0;
+                agwait = 0.0;
+                aglen = 256.0;
+            }
+            if (agr > 0.0)
+            {
+                agwait = agwait - 1.0;
+                if (agwait <= 0.0)
+                {
+                    agshift = 0.0;
+                    if (pin > 0.0000000001)
+                    {
+                        agshift = log(fmax(pin * agr, 0.000000000001) / fmax(pout, 0.000000000001));
+                    }
+                    agn = floor(aglen);
+                    agr = 0.0;
+                }
+            }
+            if (agn >= 1.0)
+            {
+                f32 ags = agshift / agn;
+                pout = pout * exp(ags);
+                agshift = agshift - ags;
+                agn = agn - 1.0;
+            }
+            f32 agstep = 1.0 / (0.03 * sr);
             if (autogain)
             {
-                f32 agc = 1.0 - exp(-1.0 / (0.3 * sr));
-                pin = pin + agc * (0.5 * (dryl * dryl + dryr * dryr) - pin);
-                pout = pout + agc * (0.5 * (wl * wl + wr * wr) - pout);
-                f32 ag = fmin(15.848931924611133, sqrt(pin / fmax(pout, 0.000000000001)));
+                agon = fmin(1.0, agon + agstep);
+            }
+            else
+            {
+                agon = fmax(0.0, agon - agstep);
+            }
+            if (agon > 0.0)
+            {
+                f32 ag = 1.0 + agon * (fmin(15.848931924611133, sqrt(pin / fmax(pout, 0.000000000001))) - 1.0);
                 wl = wl * ag;
                 wr = wr * ag;
             }

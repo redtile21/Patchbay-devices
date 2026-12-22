@@ -913,3 +913,67 @@ preset, and the Init default, came from the rev 10 template. The user saved a ne
 (the default moved aside meanwhile); `presets/templates/Init.bwpreset` is that, and the five presets are rebuilt from
 it. So: **any change to a shader needs a new template and rebuilt presets** (RELEASING.md's step 3 says so for panel
 changes). Also seen: two "failed to compile skia shader: missing 'main' function" per insert with the old presets.
+
+## Rev 13: robustness and Auto Gain, from the EB 1.0 lessons (2026-12-21)
+
+Sound fixes only: same controls, panel and shaders, so presets and saved projects need nothing. Checked in Bitwig 6.1.10 by ear (2026-12-21).
+
+- **A NaN or infinite input sample** becomes silence (the EB 1.0 units' guard, in wavefilter.nitro and on both of
+  mix.nitro's inputs). Rev 12's filter recovered, but Auto Gain's followers kept the NaN and left the device about 20 dB
+  too loud for good.
+- **Auto Gain's followers always run.** Stopped while it was off, they came back with an old level: 12 dB off after a
+  Cutoff move, still 2 dB off after 0.6 s.
+- **The Auto Gain button glides** over 30 ms (it jumped by the whole make-up, 18 dB on a 200 Hz lowpass).
+
+Tests: `test_nitro.py finite` and `autogain` (both fail on rev 12); everything else as before. The Grid module (rev 2)
+uses the same Nitro.
+
+## Rev 14: dB knobs showed NaN (2026-12-21)
+
+Bitwig showed NaN on dB knobs below 0 (live, 2026-12-21; released versions too). They had unit DECIBEL on the LINEAR
+domain, where Bitwig appears to take the value for a gain and show 20 log10 of it. Now domain and engine domain are both
+DECIBEL (1), as Filar's Output (polarity/bitwig-devices, tests/test_filar.py): `decibels()` in the document builders.
+Stored values and what the Nitro receives stay in dB. Origin 3: the knob's arc starts at the default, 0 dB.
+Here: Output, and the Grid module's (rev 3) Input. No change to the sound. Tried in Bitwig 6.1.10 (2026-12-21): works.
+
+## Rev 15: loading a table while playing (2026-12-21)
+
+Tried in Bitwig 6.1.10 (2026-12-21): sounds good. No new controls; presets and saved projects need nothing. Two faults, measured in the C build with music
+playing, five pairs of our tables, many scan positions:
+
+**1. A click, Auto Gain on or off.** Clean to Driven LP -> Formant AEIOU: -21 dBFS above 5 kHz, as loud as the music, in
+half the runs; the tables have -80 there. Bitwig switches tables in the middle of a pass, and the pass, half old and
+half new, was written over the step being played: the break between the halves is a filter that is wide open. (With the
+load exactly between two passes: no click.) Now, as EB TableShaper:
+- a pass is read into a spare buffer (`rbuf`) and copied to the cache only when complete, never while the kernel job
+  reads a frame;
+- the pass that finds a new table is dropped, and all steps become stale (valid 0.6). The old table's frame plays until
+  a new step within 8 of Position is read, or three steps are; it never goes back to the old table after that.
+  The new table comes in one or two passes later than before (`test_dsp.py swap`: six windows, was four).
+
+What's left above 5 kHz: -68 dBFS.
+
+**2. Auto Gain kept the old table's gain** until its 0.3 s follower caught up. When a kernel is built from or to a frame
+standing in after a change, the job now also takes a spectrum of the last 16384 input samples (jst 16-18, about 200 samples
+more) and works out how much of it the new curve passes; the output follower goes there, timed with the kernel's
+crossfade as it comes out (308 samples after its input).
+
+Output level against the input's, 0.7 s after a load, Position still / sweeping:
+
+| Load | Rev 14 | Rev 15 |
+|---|---|---|
+| LP-BP-HP 12dB -> Neuro Notches | -2.2 to +4.6 / -4.9 to +5.9 dB | -0.6 to +1.3 / -0.7 to +4.4 |
+| Neuro Notches -> LP-BP-HP 12dB | -6.0 to +1.8 / -6.3 to +2.9 | -0.9 to +0.6 / -2.8 to +0.3 |
+| Clean to Driven LP -> Formant AEIOU | -21.2 to +0.1 / -21.4 to +1.5 | -0.8 to +0.9 / -2.0 to +2.3 |
+| Formant AEIOU -> Flanger Sweep | -0.2 to +11.7 / -4.0 to +12.1 | -0.8 to +1.6 / -2.7 to +1.1 |
+| Flanger Sweep -> Clean to Driven LP | -2.5 to +6.0 / -3.9 to +5.6 | -0.4 to +0.8 / -1.8 to +0.3 |
+
+ref.py has the new step choice but not the level move (its Auto Gain follows only). Tests: `test_nitro.py loadclick`,
+`loadlevel`; the harness starts the scan at a chosen place. Address and undefined-behaviour sanitizers: clean over 14
+table changes.
+
+Grid module (rev 4): the module that ships runs this file unchanged, so it has both fixes. In the Mono/Poly study
+variants (not shipped) both engines get the click fix and Mono the level fix; Poly doesn't (its kernels come from a
+shared bank, not a job per voice), so there Auto Gain still takes up to 0.7 s after a load.
+
+Released as 0.9.2 (revs 13-15), Grid module 0.1.1 (rev 4), 2026-12-21.

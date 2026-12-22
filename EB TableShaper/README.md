@@ -6,8 +6,12 @@ saturation into wavefolding, a tube's lopsided warmth, fuzz, rectified octaves, 
 other table (a factory one, a `.wt`, a WigTable table) and the device shapes with it. Second-order anti-aliasing on
 top of 2x, 4x or 8x oversampling keeps even hard folds clean.
 
-Version 0.1.0, built for Bitwig Studio 6.1.10 and tested on macOS (not yet on Windows).
+Version 0.1.1, built for Bitwig Studio 6.1.10 and tested on macOS (not yet on Windows).
 See [DESIGN.md](DESIGN.md).
+
+**New in 0.1.1:** loading a table while playing no longer makes a loud burst; the dB knobs show their values below 0 dB
+(they showed NaN); no zipper noise when Mix or Output are automated; Auto Gain is steadier, and a broken input sample
+no longer upsets it. Your presets and projects keep working and need no changes.
 
 ## Installing
 

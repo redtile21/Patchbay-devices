@@ -4,13 +4,16 @@ EB TableShaper as a Grid module: the same wavetable waveshaper inside Bitwig's F
 the table is a transfer curve and **Position** morphs from curve to curve, from soft saturation into wavefolding. The
 module runs the device's shaper unchanged.
 
-Version 0.1.0, built for Bitwig Studio 6.1.10 and tested on macOS. In Bitwig it's called **EB TableShaper**; the file
+Version 0.1.1, built for Bitwig Studio 6.1.10 and tested on macOS. In Bitwig it's called **EB TableShaper**; the file
 is `EB TableShaper Grid.bwmodule`.
+
+**New in 0.1.1:** the device's fixes: no burst when a table loads, dB knobs that show their values below 0 dB (they
+showed NaN), and a steadier Auto Gain. Your patches keep working and need no changes.
 
 ## Installing
 
 1. **The module:** install it from Patchbay Launcher (`redtile21/Patchbay-devices`, listed as a Grid module), or
-   unpack [EB-TableShaper-Grid-0.1.0.zip](../../releases/EB-TableShaper-Grid-0.1.0.zip) somewhere permanent and add
+   unpack [EB-TableShaper-Grid-0.1.1.zip](../../releases/EB-TableShaper-Grid-0.1.1.zip) somewhere permanent and add
    its `Devices` folder in Patchbay under **Tools > Device Folders**. Restart Bitwig.
 2. **F1 help (optional):** `EB TableShaper Grid.help.properties`, shown by SenPi's **Devices: Framework Device Help**
    mod, must sit in the same folder as the module (the ZIP's `Devices` folder has both). The Launcher downloads only

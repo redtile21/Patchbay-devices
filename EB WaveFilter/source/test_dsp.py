@@ -183,17 +183,18 @@ def morph():
 
 
 def swap():
-    """A new table: the steps around the current Position must hold it within four windows, and get rebuilt."""
+    """A new table: the steps around the current Position must hold it within six windows (the first
+    pass after the change is dropped: it may straddle it), and get rebuilt."""
     a = read_wt(FACTORY / "Digital/Standard Four.wt")
     b = read_wt(USER / "Tilt.wt")
     wf, scan = scan_only(a, 0.6, 8, 1)
     v0 = wf.version.copy()
-    wf, scan = scan_only(b, 0.6, 4, 1, wf, scan)
+    wf, scan = scan_only(b, 0.6, 6, 1, wf, scan)
     f = 0.6 * (ref.S - 1)
     s0, s1 = int(f), int(f) + 1
     e = max(np.abs(wf.cache[s] - np.roll(frame_at(b, s / (ref.S - 1)), 1)).max() for s in (s0, s1))
     changed = (wf.version[s0] > v0[s0]) and (wf.version[s1] > v0[s1])
-    print(f"swap: 4 windows ({4 * ref.W / SR * 1000:.0f} ms) after a table change, steps {s0} and {s1} hold the new "
+    print(f"swap: 6 windows ({6 * ref.W / SR * 1000:.0f} ms) after a table change, steps {s0} and {s1} hold the new "
           f"table (error {e:.1e}, marked changed: {changed}); full refresh takes {2 * ref.S * ref.W / SR:.1f} s")
     assert e < 1e-6 and changed
 

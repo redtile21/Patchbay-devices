@@ -75,6 +75,7 @@ F_POLES = 3       # one-poles in a row: no zipper on automation in 512-sample st
 KNEE = 2.0        # safety saturator: untouched to +6 dBFS, then tanh towards +12 dBFS (EB TableShaper's; was -6 dBFS)
 AG_TIME = 0.3     # auto gain: RMS followers, seconds
 AG_TOP = 10 ** (24 / 20)
+AG_GLIDE = 0.03   # the Auto Gain button glides over this, seconds
 NB = 30           # display: values at 1/3-octave centres
 FB = 20.0 * 2.0 ** ((np.arange(NB) + 0.5) / 3.0)
 
@@ -413,7 +414,9 @@ class WaveFilter:
         self.sr = sr
         self.D = latency(sr)
         self.cache = np.zeros((S, NPT))
-        self.valid = np.zeros(S, dtype=bool)
+        self.valid = np.zeros(S, dtype=bool)     # read since the last table change
+        self.stale = np.zeros(S, dtype=bool)     # holds the table before the change
+        self.picked = 0                          # the last pick: 0 both steps, 1 new steps standing in, 2 the old table
         self.version = np.zeros(S, dtype=int)
         self.buf = np.zeros(NPT)
         self.last = None                    # the last frame read (used until any step is)
@@ -432,6 +435,7 @@ class WaveFilter:
         self.F = 10.0
         self.pin = 1e-9
         self.pout = 1e-9
+        self.agon = None                    # Auto Gain's share, 0 to 1
         self.agc = 1 - math.exp(-1 / (AG_TIME * sr))
         self.fa = 1 - math.exp(-1 / (F_TIME * sr))
         self.ma = 1 - math.exp(-1 / (0.002 * sr))   # Mix and Output smoothing
@@ -446,13 +450,17 @@ class WaveFilter:
                 d = min(np.abs(old - self.buf).max(), np.abs(np.roll(old, -1) - self.buf).max(),
                         np.abs(np.roll(old, 1) - self.buf).max())
                 table = self.valid[step] and d > TABLE_CHANGE
-                if not self.valid[step] or table:
+                if table:
+                    # this pass may straddle the change (half old, half new: a click): dropped, everything stale
+                    self.stale |= self.valid
+                    self.valid[:] = False
+                    return
+                if not self.valid[step]:
                     self.vcount += 1
                 if not self.valid[step] or np.abs(old - self.buf).max() > CHANGE:
                     self.version[step] += 1
-                if table:
-                    self.valid[:] = False
                 self.cache[step] = self.buf
+                self.stale[step] = False
                 self.valid[step] = True
                 self.last = self.buf.copy()
 
@@ -464,13 +472,23 @@ class WaveFilter:
     def pick(self, position: float):
         """The cached steps to blend: (step a, step b, weight of b, fallback). Both steps around Position if read;
         otherwise (after a table change, until the scan reaches Position's steps) the nearest read step below and the
-        nearest above, blended by distance, or the one there is; None if no step is read."""
+        nearest above, blended by distance, or the one there is; None if no step is read. Right after a change (under
+        three steps read, none within 8 of Position) the old table's steps play on, unless new ones already have.
+        The Nitro also moves Auto Gain's output level when a table comes in (jst 16-18); this model doesn't."""
         s0, s1, a = self.steps(position)
         if self.valid[s0] and self.valid[s1]:
+            self.picked = 0
             return s0, s1, a, False
         f = min(max(position, 0.0), 1.0) * (S - 1)
         lo = next((s for s in range(s0, -1, -1) if self.valid[s]), None)
         hi = next((s for s in range(s1, S) if self.valid[s]), None)
+        n = int(self.valid.sum())
+        close = (lo is not None and s0 - lo <= 8) or (hi is not None and hi - s1 <= 8)
+        old = all(self.stale[s] or self.valid[s] for s in (s0, s1))
+        if old and not close and (n == 0 or (n < 3 and self.picked != 1)):
+            self.picked = 2
+            return s0, s1, a, True
+        self.picked = 1
         if lo is not None and hi is not None and hi > lo:
             return lo, hi, (f - lo) / (hi - lo), True
         if lo is not None:
@@ -545,10 +563,16 @@ class WaveFilter:
                     self.eng, self.nxt = self.nxt, None
         self.n += 1
         dry = self.dry[:, (n - self.D) % self.dry.shape[1]]
-        if p["autogain"]:
-            self.pin += self.agc * (0.5 * (dry[0] * dry[0] + dry[1] * dry[1]) - self.pin)
-            self.pout += self.agc * (0.5 * (wet[0] * wet[0] + wet[1] * wet[1]) - self.pout)
-            wet = wet * min(AG_TOP, math.sqrt(self.pin / max(self.pout, 1e-12)))
+        # the followers run whether Auto Gain is on or not; the button glides
+        self.pin += self.agc * (0.5 * (dry[0] * dry[0] + dry[1] * dry[1]) - self.pin)
+        self.pout += self.agc * (0.5 * (wet[0] * wet[0] + wet[1] * wet[1]) - self.pout)
+        want = 1.0 if p["autogain"] else 0.0
+        if self.agon is None:
+            self.agon = want
+        d = 1.0 / (AG_GLIDE * self.sr)
+        self.agon = min(1.0, self.agon + d) if want else max(0.0, self.agon - d)
+        if self.agon > 0.0:
+            wet = wet * (1.0 + self.agon * (min(AG_TOP, math.sqrt(self.pin / max(self.pout, 1e-12))) - 1.0))
         wet = np.array([safety(v) for v in wet])
         # Mix and Output (dB) through three 2 ms one-poles each, as mix.nitro (rev 12)
         wm, wo = min(max(p["mix"], 0.0), 1.0), min(max(p["output"], -24.0), 12.0)

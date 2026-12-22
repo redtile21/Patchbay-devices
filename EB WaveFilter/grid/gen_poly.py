@@ -313,6 +313,12 @@ def share_builds(s: str) -> str:
                         }}
                         fol = -1;
                         jst = 20;
+                        if (jag == 1 && jsil == 0)
+                        {{
+                            jagj = 20;    // a new table: this voice's own Auto Gain level first
+                            jst = 16;
+                            jpos = 0;
+                        }}
                     }}
                 }}
             }}
@@ -844,7 +850,7 @@ NEWENGINE = '''    // start an engine at kernel length m (octave index lv); retu
             return 0;
         }
         i32 vd = 0;
-        if (valid[j] > 0.5)
+        if (valid[j] > 0.9)
         {
             vd = 1;
         }
@@ -1123,7 +1129,7 @@ CONTROL = '''            if (vrank < 0)
                             bv1 = bv0;
                             blast = haslast;
                             jval = 0;
-                            if (valid[jnode] > 0.5)
+                            if (valid[jnode] > 0.9)
                             {
                                 jval = 1;
                             }

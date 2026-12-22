@@ -4,13 +4,16 @@ EB WaveFilter as a Grid module: the same morphing filter, drawn from a wavetable
 Grid. Each frame of the table is one filter response and **Position** morphs from frame to frame. The module runs the
 device's filter unchanged and sounds the same (checked against the device: within 0.6 dB).
 
-Version 0.1.0, built for Bitwig Studio 6.1.10 and tested on macOS. In Bitwig it's called **EB WaveFilter** (category
+Version 0.1.1, built for Bitwig Studio 6.1.10 and tested on macOS. In Bitwig it's called **EB WaveFilter** (category
 Filter); the file is `EB WaveFilter Grid.bwmodule`.
+
+**New in 0.1.1:** the device's fixes: no click or level jump when a table loads, dB knobs that show their values below 0 dB (they
+showed NaN), and a steadier Auto Gain. Your patches keep working and need no changes.
 
 ## Installing
 
 1. **The module:** install it from Patchbay Launcher (`redtile21/Patchbay-devices`, listed as a Grid module), or
-   unpack [EB-WaveFilter-Grid-0.1.0.zip](../../releases/EB-WaveFilter-Grid-0.1.0.zip) somewhere permanent and add its
+   unpack [EB-WaveFilter-Grid-0.1.1.zip](../../releases/EB-WaveFilter-Grid-0.1.1.zip) somewhere permanent and add its
    `Devices` folder in Patchbay under **Tools > Device Folders**. Restart Bitwig.
 2. **F1 help (optional):** `EB WaveFilter Grid.help.properties`, shown by SenPi's **Devices: Framework Device Help**
    mod, must sit in the same folder as the module (the ZIP's `Devices` folder has both). The Launcher downloads only

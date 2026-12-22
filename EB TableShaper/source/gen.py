@@ -241,6 +241,22 @@ component eb_tableshaper
     i32 orn = 1;
     f32 rfade = 0.0;
     f32 fadelen = 720.0;
+    i32 lheld = 0;        // a change waiting for the running crossfade to end (the old curve plays on)
+    i32 rheld = 0;
+    // Auto Gain across a curve change: 64 recent inputs of the curve per channel (left, then right; spread over about
+    // 0.6 s) and what the curve playing then made of them, to work out how much louder the new curve is
+    f32[128] ub;
+    f32[128] uy;
+    f32 eold = 0.0;       // recurve's sums: the energy as played, and through the new curve
+    f32 enew = 0.0;
+    f32 ddc = 0.0;        // recurve's result: how far the curve's DC offset moves from the old curve to the new
+    f32 dcsl = 0.0;       // what's left to move the DC blockers by, over agn samples (left, right)
+    f32 dcsr = 0.0;
+    i32 ubi = 0;
+    f32 ubwait = 0.0;
+    f32 ubrand = 1.0;
+    f32 agshift = 0.0;    // what's left to add to the output level (log of the energy), over agn samples
+    f32 agn = 0.0;
     f64 rfi = 0.0;        // the readout's running first integral (of the step being read)
     f64 pf = 0.0;         // prim's results: the curve, its integral, its second integral
     f64 pF = 0.0;
@@ -267,6 +283,8 @@ component eb_tableshaper
     f32 tur = 0.0;
     f32 agin = 0.0;
     f32 agout = 0.0;
+@AGDECL@    f32 agon_g = 0.0;     // Auto Gain's share, 0 to 1: the button glides over 30 ms
+    f32 agstep = 0.0;
     f32 aga = 0.0;
     f32 ta = 0.0;
     f32 posa = 0.0;
@@ -494,6 +512,46 @@ component eb_tableshaper
         return va + w * (vb - va);
     }
 
+    // one channel's (from: 0 left, 64 right) recent inputs through the curve at steps a, b: adds their energy (without
+    // DC) as played to eold and through this curve to enew, weighted by age as Auto Gain's 0.3 s follower; from now on
+    // this curve counts as the one that played them. c, d, wo, no: the curve playing until now, for ddc
+    void recurve(i32 from, i32 a, i32 b, f32 w, i32 none, i32 c, i32 d, f32 wo, i32 no)
+    {
+        f32 o1 = 0.0;
+        f32 o2 = 0.0;
+        f32 n1 = 0.0;
+        f32 c1 = 0.0;
+        f32 n2 = 0.0;
+        f32 g = 1.0;
+        f32 gs = 0.0;
+        i32 k = 0;
+        i32 i = ubi;
+        while (k < 64)
+        {
+            i = i - 1;
+            if (i < 0)
+            {
+                i = 63;
+            }
+            f32 yo = uy[from + i];
+            f32 yn = look(ub[from + i], a, b, w, none);
+            uy[from + i] = yn;
+            o1 = o1 + g * yo;
+            o2 = o2 + g * yo * yo;
+            n1 = n1 + g * yn;
+            c1 = c1 + g * look(ub[from + i], c, d, wo, no);
+            n2 = n2 + g * yn * yn;
+            gs = gs + g;
+            g = g * 0.969233;
+            k = k + 1;
+        }
+        o1 = o1 / gs;
+        n1 = n1 / gs;
+        ddc = n1 - c1 / gs;
+        eold = eold + fmax(0.0, o2 / gs - o1 * o1);
+        enew = enew + fmax(0.0, n2 / gs - n1 * n1);
+    }
+
     // the curve, its integral and its second integral at v, from -1 (ref.prims), into pf, pF, pG; past the ends the
     // held value integrates on. Only the second integral is stored: the first at point j comes from its differences.
     // 64-bit, arithmetic and cast only (no shipped device calls a built-in on an f64: EB WaveFilter)
@@ -639,7 +697,25 @@ component eb_tableshaper
             prn = 1;
             lfade = 0.0;
             rfade = 0.0;
-            fadelen = floor(0.015 * sr);
+            // at most 1024 samples: a buffer swapped out is written again 2064 samples later at the earliest, and may
+            // be waited on for one crossfade and faded from for another
+            fadelen = fmin(1024.0, floor(0.015 * sr));
+            lheld = 0;
+            rheld = 0;
+            i32 uj = 0;
+            while (uj < 128)
+            {
+                ub[uj] = 0.0;
+                uy[uj] = 0.0;
+                uj = uj + 1;
+            }
+            ubi = 0;
+            ubwait = 0.0;
+            ubrand = 1.0;
+            agshift = 0.0;
+            dcsl = 0.0;
+            dcsr = 0.0;
+            agn = 0.0;
             haslast = 0;
             rcount = 0;
             rstep = -1;
@@ -670,6 +746,12 @@ component eb_tableshaper
             tur = 0.0;
             agin = 0.0;
             agout = 0.0;
+@AGCLEAR@            agstep = 1.0 / (0.03 * sr);
+            agon_g = 0.0;
+            if (agon)
+            {
+                agon_g = 1.0;
+            }
             dpk = 0.0;
             dpr = exp(-1.0 / (0.3 * sr));
             i32 cj = 0;
@@ -730,13 +812,31 @@ component eb_tableshaper
                 ldisc = 0;
             }
         }
+        if (lheld == 1)
+        {
+            ldisc = 1;
+        }
+        lheld = 0;
         if (ldisc == 1)
         {
-            ola = pla;
-            olb = plb;
-            olw = plw;
-            oln = pln;
-            lfade = fadelen;
+            if (lfade > 0.0)
+            {
+                // a crossfade is running: it ends first (starting over dropped what was left of the old curve at once)
+                lheld = 1;
+                ldisc = 0;
+                la = pla;
+                lb = plb;
+                lw = plw;
+                ln = pln;
+            }
+            else
+            {
+                ola = pla;
+                olb = plb;
+                olw = plw;
+                oln = pln;
+                lfade = fadelen;
+            }
         }
         pla = la;
         plb = lb;
@@ -759,18 +859,74 @@ component eb_tableshaper
                 rdisc = 0;
             }
         }
+        if (rheld == 1)
+        {
+            rdisc = 1;
+        }
+        rheld = 0;
         if (rdisc == 1)
         {
-            ora = pra;
-            orb = prb;
-            orw = prw;
-            orn = prn;
-            rfade = fadelen;
+            if (rfade > 0.0)
+            {
+                // a crossfade is running: it ends first (starting over dropped what was left of the old curve at once)
+                rheld = 1;
+                rdisc = 0;
+                ra = pra;
+                rb = prb;
+                rw = prw;
+                rn = prn;
+            }
+            else
+            {
+                ora = pra;
+                orb = prb;
+                orw = prw;
+                orn = prn;
+                rfade = fadelen;
+            }
         }
         pra = ra;
         prb = rb;
         prw = rw;
         prn = rn;
+        // Auto Gain's output level follows a curve change at once: it moves over the crossfade by how much louder the new
+        // curve makes the recent input (its 0.3 s follower alone kept the old table's gain: up to +9 dB after a load)
+        if (ldisc == 1 || rdisc == 1)
+        {
+            eold = 0.0;
+            enew = 0.0;
+            agn = fadelen;
+            i32 ca = la;
+            i32 cb = lb;
+            f32 cw = lw;
+            i32 cn = ln;
+            if (ldisc == 1)
+            {
+                ca = ola;
+                cb = olb;
+                cw = olw;
+                cn = oln;
+            }
+            recurve(0, la, lb, lw, ln, ca, cb, cw, cn);
+            dcsl = dcsl + ddc;
+            ca = ra;
+            cb = rb;
+            cw = rw;
+            cn = rn;
+            if (rdisc == 1)
+            {
+                ca = ora;
+                cb = orb;
+                cw = orw;
+                cn = orn;
+            }
+            recurve(64, ra, rb, rw, rn, ca, cb, cw, cn);
+            dcsr = dcsr + ddc;
+            if (enew > 0.0000000001 && eold > 0.0000000001)
+            {
+                agshift = agshift + log(enew / eold);
+            }
+        }
         f32 lfg = 0.0;          // the old curve's share, 1 to 0
         if (lfade > 0.0)
         {
@@ -801,21 +957,59 @@ component eb_tableshaper
 
         f32 xl = x[0];
         f32 xr = x[1];
-        if (xl != xl || xr != xr)
+        // A NaN or infinite sample (from an earlier device) would stick in the filters and the Auto Gain followers: it
+        // becomes silence instead, as in every EB 1.0 unit. A comparison with NaN is false.
+        i32 finite_in = 0;
+        if (fabs(xl) < 1000000.0 && fabs(xr) < 1000000.0)
+        {
+            finite_in = 1;
+        }
+        if (finite_in == 0)
         {
             xl = 0.0;
             xr = 0.0;
         }
-        agin = agin + aga * (0.5 * (xl * xl + xr * xr) - agin);
+        // Auto Gain's input level, LATENCY samples late as the shaped signal is (undelayed, it opened too loud after a
+        // silence: +3.8 dB over the first 32 samples)
+        agin = agin + aga * (@AGLAST@ - agin);
+@AGSHIFT@        agd0 = 0.5 * (xl * xl + xr * xr);
         // Tone: EB Saturation's tilt around 1 kHz (ref.tilt)
         tpl = tpl + ta * (xl - tpl);
         tpr = tpr + ta * (xr - tpr);
         f32 vl = tpl * tlo + (xl - tpl) * thi;
         f32 vr = tpr * tlo + (xr - tpr) * thi;
 
+        // the curve's inputs now and then, at uneven spacing (even spacing could lock to a note), for energy()
+        ubwait = ubwait - 1.0;
+        if (ubwait <= 0.0)
+        {
+            ub[ubi] = vl * gain + bs;
+            ub[64 + ubi] = vr * gain + bs;
+            uy[ubi] = look(ub[ubi], la, lb, lw, ln);
+            uy[64 + ubi] = look(ub[64 + ubi], ra, rb, rw, rn);
+            ubi = ubi + 1;
+            if (ubi >= 64)
+            {
+                ubi = 0;
+            }
+            ubrand = ubrand * 171.0 - floor(ubrand * 171.0 / 30269.0) * 30269.0;
+            ubwait = 0.009375 * sr * (0.5 + ubrand / 30269.0);
+        }
+
         // ---- Quality's path
 @SWITCH@@PATHS@@FADE@
         // DC blocker, Tone undone (ref.untilt), Auto Gain, safety
+        // a curve change moves the DC offset too: the blockers move with it, over the crossfade (their 20 ms settling was
+        // a low thump)
+        if (agn > 0.0)
+        {
+            f32 dl_ = dcsl / agn;
+            f32 dr_ = dcsr / agn;
+            dcl = dcl + dl_;
+            dcr = dcr + dr_;
+            dcsl = dcsl - dl_;
+            dcsr = dcsr - dr_;
+        }
         dcl = dcl + dca * (yl - dcl);
         dcr = dcr + dca * (yr - dcr);
         f32 hl = yl - dcl;
@@ -825,9 +1019,24 @@ component eb_tableshaper
         tul = tul + ta * (wl - tul);
         tur = tur + ta * (wr - tur);
         agout = agout + aga * (0.5 * (wl * wl + wr * wr) - agout);
+        if (agn > 0.0)
+        {
+            f32 ags = agshift / agn;
+            agout = agout * exp(ags);
+            agshift = agshift - ags;
+            agn = agn - 1.0;
+        }
         if (agon)
         {
-            f32 ag = fmin(15.848931924611133, sqrt(agin / fmax(agout, 0.000000000001)));
+            agon_g = fmin(1.0, agon_g + agstep);
+        }
+        else
+        {
+            agon_g = fmax(0.0, agon_g - agstep);
+        }
+        if (agon_g > 0.0)
+        {
+            f32 ag = 1.0 + agon_g * (fmin(15.848931924611133, sqrt(agin / fmax(agout, 0.000000000001))) - 1.0);
             wl = wl * ag;
             wr = wr * ag;
         }
@@ -1045,16 +1254,65 @@ component eb_tableshaper_mix
 
     audio_outport out;
 
+    f32 m1 = 1.0;
+    f32 m2 = 1.0;
+    f32 m3 = 1.0;
+    f32 o1 = 0.0;
+    f32 o2 = 0.0;
+    f32 o3 = 0.0;
+    f32 sa = 0.0;
+    f32 srinit = 0.0;
+    i32 magic = 0;
+
 @STATES@@Q@
+    reset
+    {
+        magic = 0;
+    }
+
 @FUNCS@    process
     {
         f32<2> w = wet;
         f32<2> d = dry;
-        f32 mx = fmin(fmax(mix, 0.0), 1.0);
-        f32 og = exp(fmin(fmax(output, -24.0), 12.0) * 0.11512925464970229);
+        f32 sr = EC.samplerate;
+        // Mix and Output (dB) through three 2 ms one-poles each, as EB WaveFilter's mix.nitro: Bitwig sends automation
+        // in steps of 128-512 samples, and unsmoothed every step clicked
+        f32 wm = fmin(fmax(mix, 0.0), 1.0);
+        f32 wo = fmin(fmax(output, -24.0), 12.0);
+        if (magic != 613 || sr != srinit)
+        {
+            magic = 613;
+            srinit = sr;
+            sa = 1.0 - exp(-1.0 / (0.002 * sr));
+            m1 = wm;
+            m2 = wm;
+            m3 = wm;
+            o1 = wo;
+            o2 = wo;
+            o3 = wo;
+            minit = 1;
+            mclear2();
+            mclear4();
+            mclear8();
+        }
+        m1 = m1 + sa * (wm - m1);
+        m2 = m2 + sa * (m1 - m2);
+        m3 = m3 + sa * (m2 - m3);
+        o1 = o1 + sa * (wo - o1);
+        o2 = o2 + sa * (o1 - o2);
+        o3 = o3 + sa * (o2 - o3);
+        f32 mx = m3;
+        f32 og = exp(o3 * 0.11512925464970229);
         f32 dl = d[0];
         f32 dr = d[1];
-        if (dl != dl || dr != dr)
+        // A NaN or infinite sample (from an earlier device) would stick in the filters and the Auto Gain followers: it
+        // becomes silence instead, as in every EB 1.0 unit. A comparison with NaN is false.
+        i32 finite_dry = 0;
+        if (fabs(dl) < 1000000.0 && fabs(dr) < 1000000.0)
+        {
+            finite_dry = 1;
+        }
+        if (finite_dry == 0)
         {
             dl = 0.0;
             dr = 0.0;
@@ -1062,7 +1320,12 @@ component eb_tableshaper_mix
 @SWITCH@@PATHS@@FADE@
         f32 wl = w[0];
         f32 wr = w[1];
-        if (wl != wl || wr != wr)
+        i32 finite_wet = 0;
+        if (fabs(wl) < 1000000.0 && fabs(wr) < 1000000.0)
+        {
+            finite_wet = 1;
+        }
+        if (finite_wet == 0)
         {
             wl = 0.0;
             wr = 0.0;
@@ -1201,6 +1464,10 @@ def main():
     decl, funcs, body = paths("s", ("vl", "vr"), lambda ch: shaped[ch])
     shaper = (SHAPER.replace("@STATES@", decl).replace("@Q@", qstate("s")).replace("@FUNCS@", funcs)
               .replace("@SWITCH@", switch("s")).replace("@PATHS@", body).replace("@FADE@", fade("s", "yl", "yr"))
+              .replace("@AGDECL@", "".join(f"    f32 agd{i} = 0.0;\n" for i in range(LATENCY)))
+              .replace("@AGCLEAR@", "".join(f"            agd{i} = 0.0;\n" for i in range(LATENCY)))
+              .replace("@AGSHIFT@", "".join(f"        agd{i} = agd{i - 1};\n" for i in range(LATENCY - 1, 0, -1)))
+              .replace("@AGLAST@", f"agd{LATENCY - 1}")
               .replace("@READOUT@", READOUT).replace("LATENCY", str(LATENCY)).replace("SCOPE_P", str(SCOPE_P)).replace("SCOPE_W", str(SCOPE_W)).replace("SCOPE_CW", str(SCOPE_CW))
               .replace("SCOPE_C", str(SCOPE_C)))
     decl, funcs, body = paths("m", ("dl", "dr"), lambda ch: average_seq)

@@ -54,6 +54,7 @@ CEIL = 4.0          # which would colour every clean signal here (curves run to 
                     # fold on a high note overshoots to about 1.5 after the filters, and a 0 dBFS knee took a C7 saw
                     # from -83 to -48 dB (DESIGN.md, "Sounding right"). It only catches runaway levels.
 AG_TIME = 0.3       # auto gain: RMS followers, seconds
+MIX_TIME = 0.002    # Mix and Output: three one-poles of this, seconds (EB WaveFilter's)
 AG_TOP = 10 ** (24 / 20)
 QUALITY = (2, 4, 8)
 ADAA_TOL = 1e-4     # input differences below this: the next simpler form (no division by them)
@@ -330,13 +331,13 @@ DEFAULTS = {"position": 0.0, "drive": 0.0, "bias": 0.0, "spread": 0.0, "tone": 0
             "autogain": True, "mix": 1.0, "output": 0.0}
 
 
-def smooth(v, n, sr, start=None):
+def smooth(v, n, sr, start=None, time=None):
     """Parameter smoothing (Position, Spread, Drive in dB, Bias, Tone in dB): a constant or a per-sample array through
     three one-poles of POS_TIME, starting at its first value. Bitwig steps automation every 128-512 samples (EB
     WaveFilter rev 7). Unsmoothed, a Drive sweep's steps alone were at -51 dB; one 10 ms one-pole left -68 dB at
     512-sample steps, three of 7 ms leave -84 dB, as a smooth ramp (DESIGN.md, "Sounding right")."""
     v = np.broadcast_to(np.asarray(v, float), (n,)).copy()
-    a = 1.0 - math.exp(-1.0 / (POS_TIME * sr))
+    a = 1.0 - math.exp(-1.0 / ((time or POS_TIME) * sr))
     s0 = v[0] if start is None else start
     return onepole_lp(onepole_lp(onepole_lp(v, a, s0), a, s0), a, s0)
 
@@ -366,13 +367,17 @@ def process(cache, x, sr=48000.0, **params):
         wet[:, ch] = delay(untilt(w, sr, tone), pad)
         dry[:, ch] = delay(eq(down(average3(up(x[:, ch], k)), k), p["quality"]), pad)
     if p["autogain"]:
-        # input level from the input itself (the Nitro has no dry-through-pairs signal; over 0.3 s it's the same)
+        # input level from the input itself, LATENCY samples late as the shaped signal is (the Nitro has no
+        # dry-through-pairs signal)
         a = 1.0 - math.exp(-1.0 / (AG_TIME * sr))
-        pin = onepole_lp(0.5 * (x ** 2).sum(axis=1), a)
+        pin = onepole_lp(delay(0.5 * (x ** 2).sum(axis=1), LATENCY), a)
         pout = onepole_lp(0.5 * (wet ** 2).sum(axis=1), a)
         wet = wet * np.minimum(AG_TOP, np.sqrt(pin / np.maximum(pout, 1e-12)))[:, None]
     wet = safety(wet)
-    out = ((1 - p["mix"]) * dry + p["mix"] * wet) * dbgain(p["output"])
+    # Mix and Output (dB) through three 2 ms one-poles each, as mix.nitro
+    mx = smooth(np.clip(p["mix"], 0.0, 1.0), n, sr, time=MIX_TIME)[:, None]
+    og = dbgain(smooth(np.clip(p["output"], -24.0, 12.0), n, sr, time=MIX_TIME))[:, None]
+    out = ((1 - mx) * dry + mx * wet) * og
     return out, wet, dry
 
 

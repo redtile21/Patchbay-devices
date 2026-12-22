@@ -25,7 +25,7 @@ DESCRIPTION = ("Elodea Blackstar wavetable waveshaper as a Grid module: each fra
 VARIANTS = {
     "module": {"name": "EB TableShaper", "file": "EB TableShaper Grid", "uuid": "f0aff715-09de-491b-96ad-c08f4493ff41"},
 }
-REVISION = 1
+REVISION = 3
 
 
 def help_strings() -> dict[str, str]:

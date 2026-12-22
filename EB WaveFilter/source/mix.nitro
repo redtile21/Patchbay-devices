@@ -52,8 +52,22 @@ component eb_wavefilter_mix
         {
             dw = 0;
         }
-        dl[dw] = d[0];
-        dr[dw] = d[1];
+        f32 dinl = d[0];
+        f32 dinr = d[1];
+        // A NaN or infinite sample (from an earlier device) would stick in the filters and the Auto Gain followers: it
+        // becomes silence instead, as in every EB 1.0 unit. A comparison with NaN is false.
+        i32 finite_dry = 0;
+        if (fabs(dinl) < 1000000.0 && fabs(dinr) < 1000000.0)
+        {
+            finite_dry = 1;
+        }
+        if (finite_dry == 0)
+        {
+            dinl = 0.0;
+            dinr = 0.0;
+        }
+        dl[dw] = dinl;
+        dr[dw] = dinr;
         i32 di = dw - 308;
         if (di < 0)
         {
@@ -63,7 +77,12 @@ component eb_wavefilter_mix
         f32 xr = dr[di];
         f32 wl = w[0];
         f32 wr = w[1];
-        if (wl != wl || wr != wr)
+        i32 finite_wet = 0;
+        if (fabs(wl) < 1000000.0 && fabs(wr) < 1000000.0)
+        {
+            finite_wet = 1;
+        }
+        if (finite_wet == 0)
         {
             wl = 0.0;
             wr = 0.0;
