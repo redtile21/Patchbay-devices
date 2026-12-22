@@ -1,5 +1,5 @@
 """Runs the device's own Nitro (translated to C by nitro2c.py, built by build.sh) and checks it.
-Run: uv run --with numpy python test_nitro.py [pass|sweep|jump|ref|steps|finite|autogain|all]"""
+Run: uv run --with numpy python test_nitro.py [pass|sweep|jump|ref|steps|finite|autogain|loadclick|loadlevel|all]"""
 from __future__ import annotations
 
 import ctypes
@@ -256,8 +256,68 @@ def test_autogain():
     print("autogain: OK")
 
 
+SCAN = 128 * 2 * 2064      # one whole walk of scan.nitro, samples
+
+
+def _music(n):
+    """A chord of saws with a little noise."""
+    t = np.arange(n) / SR
+    s = sum(((f * t) % 1.0) * 2 - 1 for f in (110.0, 164.8, 220.0, 277.2)) * 0.1
+    s = s + np.random.default_rng(3).standard_normal(n) * 0.01
+    return np.stack([s, np.roll(s, 37)], 1)
+
+
+def _load(first, second, x, p, start):
+    """Table `first` for 1 s (after 12 s of silence that reads it whole), then `second`; the scan `start` samples in."""
+    a, b = (td.read_wt(OUR / f"{q}.wt") for q in (first, second))
+    k = int(SR)
+    LIB.scanstart(ctypes.c_int(start))
+    y1, _ = device(a, x[:k], p[:k], warm=12 * k)
+    y2, _ = device(b, x[k:], p[k:], warm=0, fresh=False)
+    return np.concatenate([y1, y2])[:, 0]
+
+
+def test_loadclick():
+    """A table loaded while music plays, at 8 scan positions: the pass that straddles the change (half old, half new) is
+    dropped. Rev 14 built a filter from it: a click of -21 dBFS above 5 kHz, where the tables have -80."""
+    x = _music(int(1.7 * SR))
+    p = _const(len(x), position=0.35, freq=0.45, autogain=False)
+    worst = -999.0
+    for s in np.random.default_rng(1).integers(0, SCAN, 8):
+        y = _load("Clean to Driven LP", "Formant AEIOU", x, p, int(s))
+        Y = np.fft.rfft(y)
+        Y[np.fft.rfftfreq(len(y), 1 / SR) < 5000] = 0
+        worst = max(worst, np.abs(np.fft.irfft(Y, len(y)))[int(SR):-2000].max())
+    worst = 20 * math.log10(worst)
+    print(f"  loadclick: Clean to Driven LP -> Formant AEIOU: {worst:.1f} dBFS above 5 kHz at most")
+    assert worst < -55
+    print("loadclick: OK")
+
+
+def test_loadlevel():
+    """The same with Auto Gain on: the output stays at the input's level (50 ms windows, 0.7 s after the load), with
+    Position still and sweeping. Rev 14 kept the old table's gain: up to 21 dB too quiet, 12 dB too loud."""
+    x = _music(int(1.8 * SR))
+    ones = np.ones(2400) / 2400
+
+    def level(y):
+        return np.sqrt(np.convolve(y * y, ones, "same")[::240])[205:345]
+    want = level(delayed(x)[:, 0])
+    sweep = 0.3 + 0.3 * np.sin(np.pi * np.arange(len(x)) / SR)
+    for first, second in (("Clean to Driven LP", "Formant AEIOU"), ("Formant AEIOU", "Flanger Sweep"),
+                          ("Neuro Notches", "LP-BP-HP 12dB")):
+        for name, pos, lim in (("still", 0.35, 2.0), ("sweeping", sweep, 3.5)):
+            p = _const(len(x), position=0.35, freq=0.45, autogain=True)
+            p[:, 0] = pos
+            e = np.concatenate([20 * np.log10(level(_load(first, second, x, p, int(s))) / want)
+                                for s in np.random.default_rng(1).integers(0, SCAN, 6)])
+            print(f"  loadlevel: {first} -> {second}, Position {name}: {e.min():+.1f} to {e.max():+.1f} dB of the input's")
+            assert e.min() > -lim and e.max() < lim
+    print("loadlevel: OK")
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
-    for name in ("pass", "sweep", "jump", "ref", "steps", "finite", "autogain"):
+    for name in ("pass", "sweep", "jump", "ref", "steps", "finite", "autogain", "loadclick", "loadlevel"):
         if which in (name, "all"):
             globals()["test_" + name]()

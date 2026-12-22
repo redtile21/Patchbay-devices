@@ -61,7 +61,7 @@ VARIANTS = {
             "filter": "wavefilter_grid_mono.nitro", "poly": "wavefilter_grid_poly.nitro"},   # P13 + live-CPU fixes
     "p3": {"name": "EB WaveFilter P3", "file": "EB WaveFilter Grid P3", "uuid": "6ad70858-8ca4-4e2e-b00e-f161e8ce36be"},
 }
-REVISION = 3
+REVISION = 4
 
 
 def help_strings() -> dict[str, str]:

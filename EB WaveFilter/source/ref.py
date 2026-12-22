@@ -414,7 +414,9 @@ class WaveFilter:
         self.sr = sr
         self.D = latency(sr)
         self.cache = np.zeros((S, NPT))
-        self.valid = np.zeros(S, dtype=bool)
+        self.valid = np.zeros(S, dtype=bool)     # read since the last table change
+        self.stale = np.zeros(S, dtype=bool)     # holds the table before the change
+        self.picked = 0                          # the last pick: 0 both steps, 1 new steps standing in, 2 the old table
         self.version = np.zeros(S, dtype=int)
         self.buf = np.zeros(NPT)
         self.last = None                    # the last frame read (used until any step is)
@@ -448,13 +450,17 @@ class WaveFilter:
                 d = min(np.abs(old - self.buf).max(), np.abs(np.roll(old, -1) - self.buf).max(),
                         np.abs(np.roll(old, 1) - self.buf).max())
                 table = self.valid[step] and d > TABLE_CHANGE
-                if not self.valid[step] or table:
+                if table:
+                    # this pass may straddle the change (half old, half new: a click): dropped, everything stale
+                    self.stale |= self.valid
+                    self.valid[:] = False
+                    return
+                if not self.valid[step]:
                     self.vcount += 1
                 if not self.valid[step] or np.abs(old - self.buf).max() > CHANGE:
                     self.version[step] += 1
-                if table:
-                    self.valid[:] = False
                 self.cache[step] = self.buf
+                self.stale[step] = False
                 self.valid[step] = True
                 self.last = self.buf.copy()
 
@@ -466,13 +472,23 @@ class WaveFilter:
     def pick(self, position: float):
         """The cached steps to blend: (step a, step b, weight of b, fallback). Both steps around Position if read;
         otherwise (after a table change, until the scan reaches Position's steps) the nearest read step below and the
-        nearest above, blended by distance, or the one there is; None if no step is read."""
+        nearest above, blended by distance, or the one there is; None if no step is read. Right after a change (under
+        three steps read, none within 8 of Position) the old table's steps play on, unless new ones already have.
+        The Nitro also moves Auto Gain's output level when a table comes in (jst 16-18); this model doesn't."""
         s0, s1, a = self.steps(position)
         if self.valid[s0] and self.valid[s1]:
+            self.picked = 0
             return s0, s1, a, False
         f = min(max(position, 0.0), 1.0) * (S - 1)
         lo = next((s for s in range(s0, -1, -1) if self.valid[s]), None)
         hi = next((s for s in range(s1, S) if self.valid[s]), None)
+        n = int(self.valid.sum())
+        close = (lo is not None and s0 - lo <= 8) or (hi is not None and hi - s1 <= 8)
+        old = all(self.stale[s] or self.valid[s] for s in (s0, s1))
+        if old and not close and (n == 0 or (n < 3 and self.picked != 1)):
+            self.picked = 2
+            return s0, s1, a, True
+        self.picked = 1
         if lo is not None and hi is not None and hi > lo:
             return lo, hi, (f - lo) / (hi - lo), True
         if lo is not None:
