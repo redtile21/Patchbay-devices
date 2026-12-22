@@ -52,10 +52,10 @@ defaults there. Details in [EB BlackStrip/README.md](EB%20BlackStrip/README.md) 
 **By hand:** download [EB-BlackStrip-1.0.1.zip](releases/EB-BlackStrip-1.0.1.zip) for Bitwig 6.1.10 or later
 ([EB-BlackStrip-0.9.2.zip](releases/EB-BlackStrip-0.9.2.zip) for 6.1.7 to 6.1.9), or
 [EB-Enhance-1.0.0.zip](releases/EB-Enhance-1.0.0.zip) or
-[EB-WaveFilter-0.9.1.zip](releases/EB-WaveFilter-0.9.1.zip) or
-[EB-TableShaper-0.1.0.zip](releases/EB-TableShaper-0.1.0.zip), or the Grid modules
-[EB-WaveFilter-Grid-0.1.0.zip](releases/EB-WaveFilter-Grid-0.1.0.zip) and
-[EB-TableShaper-Grid-0.1.0.zip](releases/EB-TableShaper-Grid-0.1.0.zip)), unpack it somewhere permanent and add its `Devices` folder in Patchbay under **Tools → Device Folders**, with the framework **Nitro Devices** ticked.
+[EB-WaveFilter-0.9.2.zip](releases/EB-WaveFilter-0.9.2.zip) or
+[EB-TableShaper-0.1.1.zip](releases/EB-TableShaper-0.1.1.zip), or the Grid modules
+[EB-WaveFilter-Grid-0.1.1.zip](releases/EB-WaveFilter-Grid-0.1.1.zip) and
+[EB-TableShaper-Grid-0.1.1.zip](releases/EB-TableShaper-Grid-0.1.1.zip)), unpack it somewhere permanent and add its `Devices` folder in Patchbay under **Tools → Device Folders**, with the framework **Nitro Devices** ticked.
 Install the mod `eb-strip-console-1.0.1.zip` from
 [patchbay-mods/channel-strip/releases](https://github.com/redtile21/patchbay-mods/tree/main/channel-strip/releases)
 with **Mods → Add Mod…**.

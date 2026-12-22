@@ -972,5 +972,8 @@ ref.py has the new step choice but not the level move (its Auto Gain follows onl
 `loadlevel`; the harness starts the scan at a chosen place. Address and undefined-behaviour sanitizers: clean over 14
 table changes.
 
-Grid module (rev 4): both engines get the click fix. Mono gets the level fix too; Poly doesn't (its kernels come from a
+Grid module (rev 4): the module that ships runs this file unchanged, so it has both fixes. In the Mono/Poly study
+variants (not shipped) both engines get the click fix and Mono the level fix; Poly doesn't (its kernels come from a
 shared bank, not a job per voice), so there Auto Gain still takes up to 0.7 s after a load.
+
+Released as 0.9.2 (revs 13-15), Grid module 0.1.1 (rev 4), 2026-12-21.
