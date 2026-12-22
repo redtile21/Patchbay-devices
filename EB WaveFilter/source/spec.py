@@ -46,5 +46,5 @@ SPEC = {
     # chasing the 3D view standing still, which the backdrop drawing fixed).
     "section_help": ("display", "filter", "out")},
     "meters": {"in": False, "out": False}, "vectors": 2,
-    "revision": 12,
+    "revision": 13,
 }

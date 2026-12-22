@@ -201,6 +201,7 @@ component eb_wavefilter
     f32 lgb = 0.0;
     f32 pin = 0.000000001;
     f32 pout = 0.000000001;
+    f32 agon = 0.0;       // Auto Gain's share, 0 to 1: the button glides over 30 ms
     f32 dsl = 0.0;
     i32 dsil = 1;
     f32[30] dcode;
@@ -2058,6 +2059,11 @@ component eb_wavefilter
             kw = 0;
             pin = 0.000000001;
             pout = 0.000000001;
+            agon = 0.0;
+            if (autogain)
+            {
+                agon = 1.0;
+            }
             lgf = lfin;
             lga = lfin;
             lgb = lfin;
@@ -2151,6 +2157,18 @@ component eb_wavefilter
         f32<2> x = in;
         f32 xin = x[0];
         f32 xir = x[1];
+        // A NaN or infinite sample (from an earlier device) would stick in the filters and the Auto Gain followers: it
+        // becomes silence instead, as in every EB 1.0 unit. A comparison with NaN is false.
+        i32 finite_in = 0;
+        if (fabs(xin) < 1000000.0 && fabs(xir) < 1000000.0)
+        {
+            finite_in = 1;
+        }
+        if (finite_in == 0)
+        {
+            xin = 0.0;
+            xir = 0.0;
+        }
         if (ini >= 1)
         {
             // clear the input ring, 8192 a sample
@@ -2399,12 +2417,22 @@ component eb_wavefilter
             }
 
             // ---- level: auto gain (RMS match over 0.3 s, at most +24 dB), safety (Mix and Output are in mix.nitro)
+            // The followers run whether it is on or not (stopped, they came back with an old level), and the button glides
+            f32 agc = 1.0 - exp(-1.0 / (0.3 * sr));
+            pin = pin + agc * (0.5 * (dryl * dryl + dryr * dryr) - pin);
+            pout = pout + agc * (0.5 * (wl * wl + wr * wr) - pout);
+            f32 agstep = 1.0 / (0.03 * sr);
             if (autogain)
             {
-                f32 agc = 1.0 - exp(-1.0 / (0.3 * sr));
-                pin = pin + agc * (0.5 * (dryl * dryl + dryr * dryr) - pin);
-                pout = pout + agc * (0.5 * (wl * wl + wr * wr) - pout);
-                f32 ag = fmin(15.848931924611133, sqrt(pin / fmax(pout, 0.000000000001)));
+                agon = fmin(1.0, agon + agstep);
+            }
+            else
+            {
+                agon = fmax(0.0, agon - agstep);
+            }
+            if (agon > 0.0)
+            {
+                f32 ag = 1.0 + agon * (fmin(15.848931924611133, sqrt(pin / fmax(pout, 0.000000000001))) - 1.0);
                 wl = wl * ag;
                 wr = wr * ag;
             }

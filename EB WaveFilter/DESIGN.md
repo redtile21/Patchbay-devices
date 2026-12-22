@@ -913,3 +913,17 @@ preset, and the Init default, came from the rev 10 template. The user saved a ne
 (the default moved aside meanwhile); `presets/templates/Init.bwpreset` is that, and the five presets are rebuilt from
 it. So: **any change to a shader needs a new template and rebuilt presets** (RELEASING.md's step 3 says so for panel
 changes). Also seen: two "failed to compile skia shader: missing 'main' function" per insert with the old presets.
+
+## Rev 13: robustness and Auto Gain, from the EB 1.0 lessons (2026-12-21)
+
+Sound fixes only: same controls, panel and shaders, so presets and saved projects need nothing. Checked in Bitwig 6.1.10 by ear (2026-12-21).
+
+- **A NaN or infinite input sample** becomes silence (the EB 1.0 units' guard, in wavefilter.nitro and on both of
+  mix.nitro's inputs). Rev 12's filter recovered, but Auto Gain's followers kept the NaN and left the device about 20 dB
+  too loud for good.
+- **Auto Gain's followers always run.** Stopped while it was off, they came back with an old level: 12 dB off after a
+  Cutoff move, still 2 dB off after 0.6 s.
+- **The Auto Gain button glides** over 30 ms (it jumped by the whole make-up, 18 dB on a 200 Hz lowpass).
+
+Tests: `test_nitro.py finite` and `autogain` (both fail on rev 12); everything else as before. The Grid module (rev 2)
+uses the same Nitro.

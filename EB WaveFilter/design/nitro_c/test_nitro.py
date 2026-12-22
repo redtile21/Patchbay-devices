@@ -1,5 +1,5 @@
 """Runs the device's own Nitro (translated to C by nitro2c.py, built by build.sh) and checks it.
-Run: uv run --with numpy python test_nitro.py [pass|sweep|jump|ref|all]"""
+Run: uv run --with numpy python test_nitro.py [pass|sweep|jump|ref|steps|finite|autogain|all]"""
 from __future__ import annotations
 
 import ctypes
@@ -197,8 +197,67 @@ def test_steps():
     print("steps: OK")
 
 
+def _level(y, a, b):
+    return 10 * math.log10(np.mean(y[int(a * SR):int(b * SR)] ** 2) + 1e-30)
+
+
+def _const(n, **kw):
+    p = td.params(**kw)
+    return np.tile(np.array([p["position"], p["freq"], p["depth"], p["res"], p["mix"], p["output"], float(p["invert"]),
+                             float(p["autogain"]), float(p["phase"])], np.float32), (n, 1))
+
+
+OUR = HERE.parent.parent / "tables"
+
+
+def test_finite():
+    """One NaN or infinite input sample: silence for that sample, and the device plays on as if nothing happened. 0.9.1's
+    Auto Gain followers kept the NaN and stayed at the top of their range: about 20 dB too loud for good."""
+    n = 48000 * 3
+    s = 0.5 * np.sin(2 * np.pi * 220 * np.arange(n) / SR)
+    x = np.stack([s, s], 1)
+    pr = _const(n, freq=td.knob(50.0), autogain=True)
+    clean, _ = device(saw_frames(), x, pr)
+    for bad in (np.nan, np.inf, -np.inf):
+        z = x.copy()
+        z[24000, 0] = bad
+        y, _ = device(saw_frames(), z, pr)
+        d = _level(y, 2, 3) - _level(clean, 2, 3)
+        print(f"  finite: one {bad} sample: level afterwards {d:+.3f} dB, all finite: {bool(np.isfinite(y).all())}")
+        assert np.isfinite(y).all() and abs(d) < 0.05
+    print("finite: OK")
+
+
+def test_autogain():
+    """Auto Gain on a lowpass at 200 Hz (about 18 dB of make-up). Its button glides: no jump. And switched on again
+    after Cutoff moved while it was off, it has the right level at once (0.9.1: 12 dB off)."""
+    fr = td.read_wt(OUR / "LP-BP-HP 12dB.wt")
+    n = 48000 * 3
+    s = 0.3 * np.sin(2 * np.pi * 1000 * np.arange(n) / SR)
+    x = np.stack([s, s], 1)
+    pr = _const(n, freq=td.knob(10.0), autogain=True)
+    steady, _ = device(fr, x, pr)
+    top = np.abs(np.diff(steady[72000:, 0])).max()
+    for ph in range(0, 48, 6):
+        q = pr.copy()
+        q[96000 + ph:, 7] = 0
+        y, _ = device(fr, x, q)
+        assert np.abs(np.diff(y[95000:, 0])).max() < 1.1 * top, ph
+    x = noise(n)
+    p = _const(n, freq=td.knob(50.0), autogain=True)
+    p[24000:, 7] = 0
+    p[24000:, 1] = td.knob(2.0)
+    p[96000:, 7] = 1
+    y, _ = device(fr, x, p)
+    want, _ = device(fr, x, _const(n, freq=td.knob(2.0), autogain=True))
+    d = _level(y, 2.04, 2.1) - _level(want, 2.04, 2.1)
+    print(f"  autogain: no jump on the button; back on after a Cutoff move: {d:+.2f} dB from the right level")
+    assert abs(d) < 0.5
+    print("autogain: OK")
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
-    for name in ("pass", "sweep", "jump", "ref", "steps"):
+    for name in ("pass", "sweep", "jump", "ref", "steps", "finite", "autogain"):
         if which in (name, "all"):
             globals()["test_" + name]()

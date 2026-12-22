@@ -75,6 +75,7 @@ F_POLES = 3       # one-poles in a row: no zipper on automation in 512-sample st
 KNEE = 2.0        # safety saturator: untouched to +6 dBFS, then tanh towards +12 dBFS (EB TableShaper's; was -6 dBFS)
 AG_TIME = 0.3     # auto gain: RMS followers, seconds
 AG_TOP = 10 ** (24 / 20)
+AG_GLIDE = 0.03   # the Auto Gain button glides over this, seconds
 NB = 30           # display: values at 1/3-octave centres
 FB = 20.0 * 2.0 ** ((np.arange(NB) + 0.5) / 3.0)
 
@@ -432,6 +433,7 @@ class WaveFilter:
         self.F = 10.0
         self.pin = 1e-9
         self.pout = 1e-9
+        self.agon = None                    # Auto Gain's share, 0 to 1
         self.agc = 1 - math.exp(-1 / (AG_TIME * sr))
         self.fa = 1 - math.exp(-1 / (F_TIME * sr))
         self.ma = 1 - math.exp(-1 / (0.002 * sr))   # Mix and Output smoothing
@@ -545,10 +547,16 @@ class WaveFilter:
                     self.eng, self.nxt = self.nxt, None
         self.n += 1
         dry = self.dry[:, (n - self.D) % self.dry.shape[1]]
-        if p["autogain"]:
-            self.pin += self.agc * (0.5 * (dry[0] * dry[0] + dry[1] * dry[1]) - self.pin)
-            self.pout += self.agc * (0.5 * (wet[0] * wet[0] + wet[1] * wet[1]) - self.pout)
-            wet = wet * min(AG_TOP, math.sqrt(self.pin / max(self.pout, 1e-12)))
+        # the followers run whether Auto Gain is on or not; the button glides
+        self.pin += self.agc * (0.5 * (dry[0] * dry[0] + dry[1] * dry[1]) - self.pin)
+        self.pout += self.agc * (0.5 * (wet[0] * wet[0] + wet[1] * wet[1]) - self.pout)
+        want = 1.0 if p["autogain"] else 0.0
+        if self.agon is None:
+            self.agon = want
+        d = 1.0 / (AG_GLIDE * self.sr)
+        self.agon = min(1.0, self.agon + d) if want else max(0.0, self.agon - d)
+        if self.agon > 0.0:
+            wet = wet * (1.0 + self.agon * (min(AG_TOP, math.sqrt(self.pin / max(self.pout, 1e-12))) - 1.0))
         wet = np.array([safety(v) for v in wet])
         # Mix and Output (dB) through three 2 ms one-poles each, as mix.nitro (rev 12)
         wm, wo = min(max(p["mix"], 0.0), 1.0), min(max(p["output"], -24.0), 12.0)
