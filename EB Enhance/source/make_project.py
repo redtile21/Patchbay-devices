@@ -13,7 +13,7 @@ for d in SPEC["decimals"]:
 for c in SPEC["choices"]:
     n = len(c[2])
     if c[1] in SPEC.get("integer_choices", {}):    # a stepped knob on an integer parameter (eb-unit integer_parameter)
-        controls.append({"parameter": c[1], "widgetClass": 1687, "drawOwners": ["native"], "inputOwner": "native",
+        controls.append({"parameter": c[1] + SPEC.get("stepped_suffix", ""), "widgetClass": 1687, "drawOwners": ["native"], "inputOwner": "native",
                          "knobSize": SPEC["retro"]["knobs"][c[1]]["size"], "gestures": ["drag", "reset"],
                          "defaultNormalized": c[3] / (n - 1)})
         continue

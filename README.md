@@ -8,20 +8,22 @@ Native (Nitro) devices for Bitwig Studio, loaded with [Patchbay](https://github.
 
 ## Devices
 
-Built for Bitwig Studio 6.1.10 (folder `Bitwig-6.1.10`, EB BlackStrip 1.0.2 and EB Enhance 1.0.0) and tested on macOS; they pass Polarity's
+Built for Bitwig Studio 6.1.10 (folder `Bitwig-6.1.10`, EB BlackStrip 1.0.3 and EB Enhance 1.0.1) and tested on macOS; they pass Polarity's
 offline device checks, including the rules for Windows, but aren't tested on Windows yet. A device is compiled for one
 Bitwig version, so on Bitwig 6.1.7 to 6.1.9 the Launcher installs the 0.9.2 devices from `Bitwig-6.1.7` instead: they
 work, without the 1.0 look and features. You don't have to choose: the Launcher picks the folder for your Bitwig. The
-mod EB Strip Console (1.0.1 or later) works with Bitwig 6.1.7 or later and with either set. EB BlackStrip needs the mod
+mod EB Strip Console (1.0.3 or later) works with Bitwig 6.1.7 or later and with either set. EB BlackStrip needs the mod
 **Devices: EB Strip Console** for its slot dropdowns, macro knobs, A/B and expanded view; the units and EB Visualizer
 work on their own. The user guide is [EB BlackStrip/README.md](EB%20BlackStrip/README.md).
 
 **New in 1.0:** a hardware look on every EB BlackStrip device and EB Enhance (steel faceplates read from input to
 output, needle meters, knobs that click between settings, lamps); every unit rebuilt so knobs don't click and any
 delay is reported to Bitwig; a true-peak Limiter, always-oversampled Saturation and Clipper, lookahead in Gate and
-Transient, Learn (L) on the strip, and six displays in EB Visualizer. A project saved with 0.9 keeps the old look until
-you insert the devices again; the EQ's frequency knobs, the Gate's SC HPF and the De-esser's Freq reset to their
-defaults there. Details in [EB BlackStrip/README.md](EB%20BlackStrip/README.md) and
+Transient, Learn (L) on the strip, and six displays in EB Visualizer. **Projects saved
+with 0.9:** update to EB BlackStrip 1.0.3 and EB Enhance 1.0.1, because the 1.0 devices before them could crash Bitwig when opening
+one. The mod EB Strip Console 1.0.3 (for every EB device, not just the strip) gives old projects the current displays and keeps
+their switch settings; without it, those switches start at their defaults and the old display stays until you insert the device again.
+Details in [EB BlackStrip/README.md](EB%20BlackStrip/README.md) and
 [EB Enhance/README.md](EB%20Enhance/README.md).
 
 | Device | Type | What it does | Preview |
@@ -50,15 +52,15 @@ defaults there. Details in [EB BlackStrip/README.md](EB%20BlackStrip/README.md) 
 **Devices**. The Launcher adds their folder to Patchbay's Device Folders. For EB BlackStrip, also add
 `redtile21/patchbay-mods` under **Sources → Mods** and install **Devices: EB Strip Console**.
 
-**By hand:** download [EB-BlackStrip-1.0.2.zip](releases/EB-BlackStrip-1.0.2.zip) for Bitwig 6.1.10 or later
+**By hand:** download [EB-BlackStrip-1.0.3.zip](releases/EB-BlackStrip-1.0.3.zip) for Bitwig 6.1.10 or later
 ([EB-BlackStrip-0.9.2.zip](releases/EB-BlackStrip-0.9.2.zip) for 6.1.7 to 6.1.9), or
 [EB-BlackStrip-Lite-0.1.0.zip](releases/EB-BlackStrip-Lite-0.1.0.zip) or
-[EB-Enhance-1.0.0.zip](releases/EB-Enhance-1.0.0.zip) or
+[EB-Enhance-1.0.1.zip](releases/EB-Enhance-1.0.1.zip) or
 [EB-WaveFilter-0.9.2.zip](releases/EB-WaveFilter-0.9.2.zip) or
 [EB-TableShaper-0.1.1.zip](releases/EB-TableShaper-0.1.1.zip), or the Grid modules
 [EB-WaveFilter-Grid-0.1.1.zip](releases/EB-WaveFilter-Grid-0.1.1.zip) and
 [EB-TableShaper-Grid-0.1.1.zip](releases/EB-TableShaper-Grid-0.1.1.zip)), unpack it somewhere permanent and add its `Devices` folder in Patchbay under **Tools → Device Folders**, with the framework **Nitro Devices** ticked.
-Install the mod `eb-strip-console-1.0.1.zip` from
+Install the mod `eb-strip-console-1.0.3.zip` from
 [patchbay-mods/channel-strip/releases](https://github.com/redtile21/patchbay-mods/tree/main/channel-strip/releases)
 with **Mods → Add Mod…**.
 

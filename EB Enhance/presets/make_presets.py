@@ -20,6 +20,8 @@ HERE = Path(__file__).resolve().parent
 PARSER = Path(os.environ.get("BLUEPRINT", Path.home() / "dev/bitwig-devices-blueprint")) \
     / "tools/document_codec/target/release/bwmodule-parser"
 MODES = ("Smooth", "Tone", "Heavy", "Mids")
+RENAMED = {"MODE": "MODE_STEP"}      # 1.0.1: templates/Init was saved from 1.0.0, whose Mode could not open 0.9 projects
+REVISION = 17
 
 # name -> values; anything left out stays at its default (Amount 30, Mix 100, Output 0, Smooth, Punch and 4x off)
 PRESETS = {
@@ -40,10 +42,12 @@ def build(template, name, values):
     doc = copy.deepcopy(template)
     meta = doc["body"]["fields"]["#5153"]["value"]["fields"]
     meta["preset_name#4830"]["value"] = name
+    meta["revision#13648"]["value"] = REVISION
     left = dict(values)
     for cp in meta["#164"]["value"]["fields"]["child_presets#524"]["value"]:
         f = fields(cp)
         ident = f["identifier#697"]["value"]
+        f["identifier#697"]["value"] = RENAMED.get(ident, ident)
         if ident not in left:
             continue
         v = left.pop(ident)

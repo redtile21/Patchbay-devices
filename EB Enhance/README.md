@@ -3,13 +3,22 @@
 A one-knob enhancer for Bitwig Studio: turn up **Amount** and the sound gets denser, warmer and louder in one
 move. Native (Nitro) Audio FX device, loaded with Patchbay's **Nitro Devices** framework.
 
-Version 1.0.0, built for Bitwig Studio 6.1.10 and tested on macOS. Install it with Patchbay Launcher from
-`redtile21/Patchbay-devices`, or by hand from [EB-Enhance-1.0.0.zip](../releases/EB-Enhance-1.0.0.zip) (see the
+Version 1.0.1, built for Bitwig Studio 6.1.10 and tested on macOS. Install it with Patchbay Launcher from
+`redtile21/Patchbay-devices`, or by hand from [EB-Enhance-1.0.1.zip](../releases/EB-Enhance-1.0.1.zip) (see the
 [repository README](../README.md#installing)).
+
+## New in 1.0.1
+
+- **Projects saved with 0.9 open again.** With 1.0.0 the device loaded empty in such a project, and Bitwig could crash while
+  opening it.
+- To fix that, **Mode** had to become a new parameter. With the mod **EB Strip Console** 1.0.3 or later, an old project keeps its
+  Mode and shows the current display. Without the mod, Mode starts at Smooth once and the old display stays until you delete the
+  device and add it again. Automation of Mode has to be drawn again either way. Everything else keeps its value.
+- The factory presets are updated.
 
 ## New in 1.0
 
-The voicing is 0.9's; saved settings carry over.
+The voicing is 0.9's; saved settings carry over, except Mode (see 1.0.1).
 
 - The delay (102 samples, 2.1 ms at 48 kHz) is reported to Bitwig, so parallel tracks and layers stay in time.
 - Moving or automating Amount, Mix and Output, and switching Mode, Punch or 4x, no longer clicks.
@@ -19,9 +28,6 @@ The voicing is 0.9's; saved settings carry over.
 - A hardware look to match the EB BlackStrip units: needle meters for in and out, the four bands' reduction as LED
   ladders, a Mode knob that clicks between Smooth, Tone, Heavy and Mids, and lamps for Punch and 4x.
 - Presets rebuilt for 1.0.
-
-A project saved with 0.9 opens with its settings, but Bitwig keeps the old display code with it. For the new display, note your
-settings, delete the device and add it again.
 
 ## Controls
 
