@@ -15,7 +15,7 @@ SPEC = {
     "knob_pos": [(0, 0), (0, 22 / 12), (1, 22 / 12)],
     "big_knob": ("Amount", 3, 25, 22),  # title, native size (0 small, 1 normal, 2 large, 3 huge), width, height in grid units
     "big_knob_cap": (7.57, 5.75),  # metal cap centre y and radius inside the big knob rect, grid units (measured on a screenshot: covers the native body and its pointer)
-    "knob_size": 1, "knob_w": 15, "knob_h": 12, "pitch_x": 16, "pitch_y": 12, "row0": 0, "chooser_style": 0, "revision": 16,
+    "knob_size": 1, "knob_w": 15, "knob_h": 12, "pitch_x": 16, "pitch_y": 12, "row0": 0, "chooser_style": 0, "revision": 17, "stepped_suffix": "_STEP",
     "integer_choices": {"MODE": 0.08},
     # Option cells (shared frame): (column, row, title, controls[, width])
     "cells": [(0, 34 / 12, 'MODE', ['MODE'], 31)],
