@@ -8,7 +8,7 @@ Native (Nitro) devices for Bitwig Studio, loaded with [Patchbay](https://github.
 
 ## Devices
 
-Built for Bitwig Studio 6.1.10 (folder `Bitwig-6.1.10`, EB BlackStrip 1.0.1 and EB Enhance 1.0.0) and tested on macOS; they pass Polarity's
+Built for Bitwig Studio 6.1.10 (folder `Bitwig-6.1.10`, EB BlackStrip 1.0.2 and EB Enhance 1.0.0) and tested on macOS; they pass Polarity's
 offline device checks, including the rules for Windows, but aren't tested on Windows yet. A device is compiled for one
 Bitwig version, so on Bitwig 6.1.7 to 6.1.9 the Launcher installs the 0.9.2 devices from `Bitwig-6.1.7` instead: they
 work, without the 1.0 look and features. You don't have to choose: the Launcher picks the folder for your Bitwig. The
@@ -49,7 +49,7 @@ defaults there. Details in [EB BlackStrip/README.md](EB%20BlackStrip/README.md) 
 **Devices**. The Launcher adds their folder to Patchbay's Device Folders. For EB BlackStrip, also add
 `redtile21/patchbay-mods` under **Sources → Mods** and install **Devices: EB Strip Console**.
 
-**By hand:** download [EB-BlackStrip-1.0.1.zip](releases/EB-BlackStrip-1.0.1.zip) for Bitwig 6.1.10 or later
+**By hand:** download [EB-BlackStrip-1.0.2.zip](releases/EB-BlackStrip-1.0.2.zip) for Bitwig 6.1.10 or later
 ([EB-BlackStrip-0.9.2.zip](releases/EB-BlackStrip-0.9.2.zip) for 6.1.7 to 6.1.9), or
 [EB-Enhance-1.0.0.zip](releases/EB-Enhance-1.0.0.zip) or
 [EB-WaveFilter-0.9.2.zip](releases/EB-WaveFilter-0.9.2.zip) or
