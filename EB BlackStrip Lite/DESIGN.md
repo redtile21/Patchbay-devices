@@ -1,7 +1,8 @@
 # EB BlackStrip Lite: design
 
 Status: **approved** 2026-12-21, with two changes from the user: suitable Q values, and a -0.1 dBFS ceiling.
-Milestone 1 (the CPU test version) is built, passes its offline checks and has been measured in Bitwig (results below).
+Built, listened to and approved by the user in Bitwig (2026-12-22); 0.1.0 is prepared for release. The README describes the
+device as it ships; this file keeps the reasons and the measurements, in the order they came.
 
 ## What it is
 
@@ -18,7 +19,7 @@ track. EB BlackStrip stays the choice for the tracks that need swappable units, 
 
 Character and Clipper sit together so they share one oversampling stage.
 
-## Controls: 22 knobs, 4 lamps
+## Controls: 22 knobs, 4 lamps, 1 chooser
 
 | Section | Control | Identifier | Range (default) |
 |---|---|---|---|
@@ -30,12 +31,11 @@ Character and Clipper sit together so they share one oversampling stage.
 | | Low mid bell | LM_GAIN, LM_HZ | ±15 dB (0), 100 Hz..2 kHz (500) |
 | | High mid bell | HM_GAIN, HM_HZ | ±15 dB (0), 600 Hz..8 kHz (2.5 k) |
 | | High shelf | HIGH_GAIN, HIGH_HZ | ±15 dB (0), 1.5..16 kHz (8 k) |
-| Dynamics | Threshold | THRESHOLD | -60..0 dB (-18) |
+| Dynamics | Threshold | THRESHOLD | -60..0 dB (0) |
 | | Ratio | RATIO | 1..20 (4) |
 | | Attack | ATTACK | 0.1..100 ms (10) |
 | | Release | RELEASE | 10..2000 ms (100) |
 | | Makeup | MAKEUP | 0..24 dB (0) |
-| | Comp on (lamp) | COMP_ON | off |
 | | Limit (lamp) | LIMIT | off |
 | Character | Type (stepped) | CHARACTER | Off, Tube, Tape (Off) |
 | | Amount | AMOUNT | 0..100 % (50) |
@@ -44,6 +44,8 @@ Character and Clipper sit together so they share one oversampling stage.
 | | Clip on (lamp) | CLIP_ON | off |
 | | Delta (lamp) | DELTA | off |
 | Output | Output | OUTPUT | -24..+24 dB (0) |
+| | Target | LUFS_TARGET | -6, -8, -10, -14, -16 LUFS (-14) |
+| | LUFS (lamp) | LUFS_ON | on |
 
 Decisions made here, open to change:
 
@@ -55,7 +57,7 @@ Decisions made here, open to change:
   the result towards the ceiling. Ratio and Attack do nothing in Limit. There is no lookahead, so it is rougher on hard
   transients than EB Limiter, and inter-sample (true) peaks can still pass.
 
-That is 27 inputs on the core with the audio (limit 30) and 2 audio outputs (limit 3).
+That was 27 inputs on the core with the audio at first, 28 with the loudness controls (limit 30) and 2 audio outputs (limit 3).
 
 ### Q values (worked out 2026-12-21)
 
@@ -251,6 +253,13 @@ NITRO007 (state arrays) is back as an advisory; `runtime_magic` resets the array
 **Second live reading** (user, 2026-12-22, build with LUFS): over 90 instances, 48 kHz, 512 samples: 0.812 ms average, 1.426 ms
 maximum (8 % and 13 % of the deadline). The strips' settings weren't noted, so it doesn't compare directly with the 30-track test.
 
+## Presets (2026-12-22)
+
+The user's list. `presets/make_presets.py` sets them from the Init the user saved and stops if Init doesn't match the build.
+`presets/test_presets.py` plays the built files through the generated code on synthetic material peaking at -6 dBFS: all are
+within 0.5 LU of the strip bypassed, reduce 2.3 to 8 dB at most, and hold the ceiling with 8 dB more input. Output stays at 0
+so the ceiling stays at -0.1 dBFS. They were set by these figures, not by ear.
+
 ## Milestones
 
 Each ends with one live test.
@@ -261,7 +270,7 @@ Each ends with one live test.
    **Go on only if** Lite all on takes at most a third of BlackStrip and at most 1.5 times Cimm's.
 2. **Sound.** Null test with everything neutral, latency check, no clicks when switching, tuning of Limit and Drive.
 3. **Panel**, in the hardware look, from an approved rendering.
-4. **Finish.** F1 help, presets (Default, Vocal, Drums, Bass, Bus), README, release when asked.
+4. **Finish.** F1 help, presets (Default, Vocal, Drums, Bass, Leads, Pads, Guitar, Bus), README, release when asked.
 
 Not in 0.1.0: a mixer mod. Its fixed controls would make one simpler later, and the identifiers above would then
 become a contract (`patchbay-mods/docs/contracts.md`).

@@ -27,6 +27,7 @@ defaults there. Details in [EB BlackStrip/README.md](EB%20BlackStrip/README.md) 
 | Device | Type | What it does | Preview |
 | --- | --- | --- | --- |
 | [EB BlackStrip](Bitwig-6.1.10/EB%20BlackStrip.bwdevice) | Audio FX | Channel strip: six slots that each hold an EB unit, a character stage, A/B, strip-wide 2x oversampling, loudness metering and one-click gain match (Learn). Needs the mod EB Strip Console. | [Preview](previews/eb-blackstrip.png) |
+| [EB BlackStrip Lite](Bitwig-6.1.10/EB%20BlackStrip%20Lite.bwdevice) | Audio FX | Light channel strip for every track: gain and bass mono, high-pass and low-pass, four-band EQ, compressor or limiter, Tube or Tape character and a clipper, with a fixed -0.1 dBFS ceiling. Input, output, reduction, clip and LUFS meters. Needs no mod; guide in [EB BlackStrip Lite/README.md](EB%20BlackStrip%20Lite/README.md). | [Preview](previews/eb-blackstrip-lite.png) |
 | [EB Gain](Bitwig-6.1.10/EB%20Gain.bwdevice) | Audio FX | Gain, pan, width, polarity per channel, mono check, Bass Mono, DC Cut. | [Preview](previews/eb-gain.png) |
 | [EB EQ](Bitwig-6.1.10/EB%20EQ.bwdevice) | Audio FX | High-pass and low-pass, four bands (shelf or bell), Clean, Console and Passive modes, Air shelf, warm spectrum behind the curve. | [Preview](previews/eb-eq.png) |
 | [EB Compressor](Bitwig-6.1.10/EB%20Compressor.bwdevice) | Audio FX | VCA, Opto, FET and Vari-Mu modes, input, knee, makeup or Auto, mix, sidechain high-pass, stereo link, Peak or RMS detector, level history over the curve. | [Preview](previews/eb-compressor.png) |
@@ -51,6 +52,7 @@ defaults there. Details in [EB BlackStrip/README.md](EB%20BlackStrip/README.md) 
 
 **By hand:** download [EB-BlackStrip-1.0.2.zip](releases/EB-BlackStrip-1.0.2.zip) for Bitwig 6.1.10 or later
 ([EB-BlackStrip-0.9.2.zip](releases/EB-BlackStrip-0.9.2.zip) for 6.1.7 to 6.1.9), or
+[EB-BlackStrip-Lite-0.1.0.zip](releases/EB-BlackStrip-Lite-0.1.0.zip) or
 [EB-Enhance-1.0.0.zip](releases/EB-Enhance-1.0.0.zip) or
 [EB-WaveFilter-0.9.2.zip](releases/EB-WaveFilter-0.9.2.zip) or
 [EB-TableShaper-0.1.1.zip](releases/EB-TableShaper-0.1.1.zip), or the Grid modules
@@ -65,6 +67,10 @@ with **Mods → Add Mod…**.
 library's presets folder (`~/Documents/Bitwig Studio/Library/Presets/` by default). The same goes for EB Enhance's
 presets (Init, Drum Bus, Vocal Lift, Bass Fatten, Pad Widen, Mix Glue, Loud & Proud): copy
 [EB Enhance/presets](EB%20Enhance/presets)' `.bwpreset` files (also in its ZIP) into a `Presets/EB Enhance` folder there.
+
+**EB BlackStrip Lite**'s presets (Default, Vocal, Drums, Bass, Leads, Pads, Guitar, Bus): copy
+[EB BlackStrip Lite/presets](EB%20BlackStrip%20Lite/presets)' `.bwpreset` files (also in its ZIP) into a
+`Presets/EB BlackStrip Lite` folder. Its F1 help is `EB BlackStrip Lite.help.properties`, with the mod named below.
 
 **EB WaveFilter** needs its presets for its own wavetables: copy [EB WaveFilter/presets](EB%20WaveFilter/presets)'
 `.bwpreset` files (also in its ZIP) into a `Presets/EB WaveFilter` folder, then load **Init** on the device and choose
