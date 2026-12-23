@@ -21,7 +21,7 @@ output, needle meters, knobs that click between settings, lamps); every unit reb
 delay is reported to Bitwig; a true-peak Limiter, always-oversampled Saturation and Clipper, lookahead in Gate and
 Transient, Learn (L) on the strip, and six displays in EB Visualizer. **Projects saved
 with 0.9:** update to EB BlackStrip 1.0.3 and EB Enhance 1.0.1, because the 1.0 devices before them could crash Bitwig when opening
-one. The mod EB Strip Console 1.0.3 (for every EB device, not just the strip) gives old projects the current displays and keeps
+one. The mod EB Strip Console 1.0.3 or later (for every EB device, not just the strip) gives old projects the current displays and keeps
 their switch settings; without it, those switches start at their defaults and the old display stays until you insert the device again.
 Details in [EB BlackStrip/README.md](EB%20BlackStrip/README.md) and
 [EB Enhance/README.md](EB%20Enhance/README.md).
@@ -60,7 +60,7 @@ Details in [EB BlackStrip/README.md](EB%20BlackStrip/README.md) and
 [EB-TableShaper-0.1.1.zip](releases/EB-TableShaper-0.1.1.zip), or the Grid modules
 [EB-WaveFilter-Grid-0.1.1.zip](releases/EB-WaveFilter-Grid-0.1.1.zip) and
 [EB-TableShaper-Grid-0.1.1.zip](releases/EB-TableShaper-Grid-0.1.1.zip)), unpack it somewhere permanent and add its `Devices` folder in Patchbay under **Tools → Device Folders**, with the framework **Nitro Devices** ticked.
-Install the mod `eb-strip-console-1.0.3.zip` from
+Install the mod `eb-strip-console-1.0.4.zip` from
 [patchbay-mods/channel-strip/releases](https://github.com/redtile21/patchbay-mods/tree/main/channel-strip/releases)
 with **Mods → Add Mod…**.
 
