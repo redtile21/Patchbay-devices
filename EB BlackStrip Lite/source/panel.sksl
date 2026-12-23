@@ -1,0 +1,73 @@
+// audioLow:    input needle, output needle (0..0.5 = -60..+6 dB), gain reduction, clipping (0..0.5 = 0..20 dB)
+// audioMedium: held input and output peaks (tenths of a dB from -60, (in * 1024 + out) / 2^20), short-term loudness
+//              (0..1 = -70..+10 LUFS, 0 none), held reduction and clipping (tenths of a dB, (gr * 256 + clip) / 65536),
+//              loudness target 0..4 (-6, -8, -10, -14, -16) + integrated loudness as the short-term one
+// One drawing in four windows, told apart by their shape: loudness (15 x 14), reduction (16 x 45), input (10 x 45), output (9 x 45).
+uniform float4 audioLow;
+uniform float4 audioMedium;
+
+// 0..20 dB down from the top in 20 lamps, with the held peak lit.
+float3 ladder(float2 p, float3 color, float x, float now, float held, float3 on) {
+    float2 q = p - float2(x, 16.);
+    if (q.x >= 0. && q.x < 14. && q.y >= 0. && q.y < 140.) {
+        float row = floor(q.y / 7.);
+        float lit = clamp(now * 40. - row, 0., 1.);
+        if (held > .003 && floor(min(held * 40., 19.9)) == row) lit = 1.;
+        float2 e = abs(float2(q.x, mod(q.y, 7.)) - float2(7., 3.5)) - float2(6.2, 2.5);
+        color = mix(color, on * mix(.115, 1., lit), 1. - smoothstep(-.2, .45, max(e.x, e.y)));
+    }
+    return color;
+}
+
+half4 main(float2 fragCoord) {
+    float3 color = float3(.030, .031, .033);
+    float3 ink = float3(.66, .63, .55);
+    float3 amber = float3(1., .66, .24);
+    float3 red = float3(1., .27, .13);
+    float aspect = iResolution.x / iResolution.y;
+    float pks = floor(audioMedium.x * 1048576. + .5);
+    float hold = floor(audioMedium.z * 65536. + .5);
+    if (aspect > .7) {
+        // short-term loudness, then integrated: green within 1 LU of the target, orange above (as EB BlackStrip)
+        float2 p = fragCoord / iResolution.xy * float2(60., 56.);
+        color = mix(color, ink, word(p, float2(30., 4.), 5., 4., float4(12., 21., 6., 19.)));
+        color = mix(color, ink, word(p, float2(30., 31.), 5., 3., float4(9., 14., 20., 0.)));
+        float code = floor(audioMedium.w + .0005);
+        float integ = audioMedium.w - code;
+        float target = code < .5 ? -6. : code < 1.5 ? -8. : code < 2.5 ? -10. : code < 3.5 ? -14. : -16.;
+        float dash = 1. - smoothstep(.3, .9, abs(p.y - (p.y < 28. ? 17. : 44.)));
+        dash *= step(abs(p.x - 30.), 7.);
+        if (audioMedium.y > .0005) color = mix(color, amber, number(p, float2(46., 12.), 11., audioMedium.y * 80. - 70.));
+        else if (p.y < 28.) color = mix(color, ink * .5, dash);
+        if (integ > .0005) {
+            float lu = integ * 80. - 70.;
+            float3 c = abs(lu - target) <= 1. ? float3(.45, .85, .55) : lu > target ? float3(1., .40, .12) : amber;
+            color = mix(color, c, number(p, float2(46., 39.), 11., lu));
+        } else if (p.y >= 28.) color = mix(color, ink * .5, dash);
+        return half4(half3(min(color, 1.)), 1.);
+    }
+    if (aspect < .2105) {
+        float2 p = fragCoord / iResolution.xy * float2(36., 180.);
+        float pk = mod(pks, 1024.) * .1 - 60.;
+        color = edgewise(p, 36., -60. + audioLow.y * 132., -100., 3., float4(15., 21., 20., 0.), 1., 1.);
+        color = mix(color, pk > .05 ? red : amber, number(p, float2(34., 3.), 7., pk));
+        return half4(half3(min(color, 1.)), 1.);
+    }
+    if (aspect < .28) {
+        float2 p = fragCoord / iResolution.xy * float2(40., 180.);
+        float pk = floor(pks / 1024.) * .1 - 60.;
+        color = edgewise(p, 40., -60. + audioLow.x * 132., -100., 2., float4(9., 14., 0., 0.), 0., 1.);
+        color = mix(color, pk > .05 ? red : amber, number(p, float2(36., 3.), 7., pk));
+        return half4(half3(min(color, 1.)), 1.);
+    }
+    float2 p = fragCoord / iResolution.xy * float2(64., 180.);
+    color = ladder(p, color, 7., audioLow.z, floor(hold / 256.) / 400., float3(1., .58, .18));
+    color = ladder(p, color, 43., audioLow.w, mod(hold, 256.) / 400., red);
+    color = mix(color, amber, unumber(p, float2(22., 4.), 7., floor(hold / 256.) * .1));
+    color = mix(color, red, unumber(p, float2(58., 4.), 7., mod(hold, 256.) * .1));
+    for (int i = 0; i < 5; i++)
+        color = mix(color, ink, .9 * whole(p, float2(32., 13.5 + float(i) * 35.), 5., float(i) * 5.));
+    color = mix(color, ink, word(p, float2(14., 168.), 6., 2., float4(7., 18., 0., 0.)));
+    color = mix(color, ink, word(p, float2(50., 168.), 6., 4., float4(3., 12., 9., 16.)));
+    return half4(half3(min(color, 1.)), 1.);
+}

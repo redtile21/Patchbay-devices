@@ -1,0 +1,11 @@
+{
+  "extends": "bitwig-project.json",
+  "target": {
+    "bitwigVersion": "6.1.10",
+    "platform": "macos-arm64"
+  },
+  "output": {
+    "path": "build/macos-6.1.10/EB BlackStrip Lite.bwdevice",
+    "libraryPath": "EB BlackStrip Lite.bwdevice"
+  }
+}

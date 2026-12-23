@@ -1,0 +1,5 @@
+NAME = "EB BlackStrip Lite"
+PROJECT_ID = "elodea-blackstar.blackstrip-lite"
+UUID = "b2118ded-ac6f-42c6-bad8-89be8ebde3a7"
+DESCRIPTION = "Elodea Blackstar light channel strip: gain, bass mono, filters, four-band EQ, compressor or limiter, tube or tape character and a clipper, with a -0.1 dB ceiling."
+NITRO = "lite.nitro"
