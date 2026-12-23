@@ -8,12 +8,15 @@ units, a character stage, loudness metering and automatic gain match, all on one
 
 ![EB BlackStrip on a track](images/strip.png)
 
-Version 1.0.3 (devices and mod). Works with **Bitwig Studio 6.1.7 or later** on macOS and Windows, with Patchbay (BML) loader 0.36 or
+Devices 1.0.3, mod 1.0.4. Works with **Bitwig Studio 6.1.7 or later** on macOS and Windows, with Patchbay (BML) loader 0.36 or
 later. Built and tested with Bitwig 6.1.10 on macOS; Windows is not yet tested much (see [Limits](#limits)).
 
 **Which version you get:** on Bitwig 6.1.10 or later, the 1.0 devices described here. On Bitwig 6.1.7 to 6.1.9 the
 Launcher installs the 0.9.2 devices instead (the devices are built for one Bitwig version at a time); they work the
 same way with this mod but don't have the 1.0 look and features. Update Bitwig to 6.1.10 to get them.
+
+**New in the mod 1.0.4:** A/B, swapping slots and the settings a slot remembers for each unit now include the knobs that
+click between settings (Compressor Mode and Detector, the EQ's slopes, and so on). They used to be left out.
 
 **New in 1.0.3** (the mod, and EB EQ, Compressor, Limiter, Gate, De-esser, Transient and the presets):
 - **Projects saved with 0.9 open again.** With devices 1.0.0 to 1.0.2 these units loaded empty in such a project, and
@@ -131,11 +134,11 @@ the devices for your Bitwig by itself: 1.0 on 6.1.10 or later, 0.9.2 on 6.1.7 to
 
 Two downloads, from [patchbay-mods/channel-strip/releases](https://github.com/redtile21/patchbay-mods/tree/main/channel-strip/releases):
 
-- `eb-strip-console-1.0.3.zip`: the mod.
+- `eb-strip-console-1.0.4.zip`: the mod.
 - `EB-BlackStrip-1.0.3.zip`: the devices and presets for Bitwig 6.1.10 or later (`EB-BlackStrip-0.9.2.zip` for 6.1.7
   to 6.1.9).
 
-1. **The mod.** In the Patchbay window, go to **Mods**, click **Add Mod…** and pick `eb-strip-console-1.0.3.zip`
+1. **The mod.** In the Patchbay window, go to **Mods**, click **Add Mod…** and pick `eb-strip-console-1.0.4.zip`
    (don't unpack it). Tick **Devices: EB Strip Console**. Ticking it also ticks the frameworks it needs (Actions and
    Menus, Notifications, Nitro Devices), which come with Patchbay.
 2. **The devices.** Unpack `EB-BlackStrip-1.0.3.zip` somewhere permanent, for example your Documents folder. In
@@ -170,6 +173,8 @@ contents, and restart Bitwig.
   strip's hidden "Slot n Knob k Anchor" parameters too; they can't be automated and are managed by the mod.
 - **Without the mod**, the strip still processes audio and its units still work, but the slot dropdowns, macro
   knobs, swap arrows, A/B, the 2x switch for the slots, the expanded view and the F1 text don't.
+- **Undoing a slot swap takes a few steps:** the units and the strip's knobs are separate undo steps. Clicking the swap arrow
+  again also puts the slots back.
 - **Session-only memory.** A/B snapshots and remembered settings per unit type last until Bitwig quits; the strip
   itself (units and settings) saves with the project as usual.
 - **Saved projects keep their own copy of each device's display.** The mod (1.0.3 or later) replaces it when the project
