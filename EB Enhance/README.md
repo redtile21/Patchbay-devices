@@ -63,8 +63,11 @@ from Bitwig at default settings; save a new one when the controls or panel chang
 in -> 3-band Linkwitz-Riley crossover (frequencies per mode; the bands add back up flat)
         low / mid / high: pre gain -> compressor curve -> stereo width -> 2x (or 4x) oversampled saturation -> post gain
    -> sum at 2x -> mix with the dry (LMH mix) -> master compressor -> back to 1x
-   -> lookahead limiter (1 ms, holds peaks at -0.5 dBFS, no clipping) -> Mix with the dry signal -> Output -> out
+   -> lookahead limiter (1 ms, holds sample peaks at -0.5 dBFS, no clipping) -> Mix with the dry signal -> Output -> out
 ```
+
+The limiter looks at samples, not at the peaks between them: at Amount 100 % true peaks reached +0.3 to +1.5 dBTP in tests,
+depending on the mode. On a master, put a true-peak limiter such as EB Limiter after it.
 
 Each mode sets, per band and for the master, the gains, the curve (threshold, ratio, knee, makeup), saturation, width
 and timing, plus the crossover frequencies and the LMH mix. Amount moves all of it from neutral to the mode's values.

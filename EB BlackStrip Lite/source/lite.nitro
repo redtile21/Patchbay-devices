@@ -333,6 +333,17 @@ component eb_blackstrip_lite
     f32<2> z2a = 0.0;
     f32<2> z1b = 0.0;
     f32<2> z2b = 0.0;
+    // the filter from 2x down, centre outwards; set at init for the sample rate
+    f32 fir0 = 0.523172377206;
+    f32 fir1 = 0.329246102232;
+    f32 fir2 = (0.0 - 0.00384206809);
+    f32 fir3 = (0.0 - 0.11264684997);
+    f32 fir4 = (0.0 - 0.014936155903);
+    f32 fir5 = 0.047084574427;
+    f32 fir6 = 0.011426536773;
+    f32 fir7 = (0.0 - 0.017730820949);
+    f32 fir8 = (0.0 - 0.005110866348);
+    f32 fir9 = 0.004923359225;
     f32 vu_in = 0.0;
     f32 vu_out = 0.0;
     f32 vu_k = 0.0;
@@ -586,6 +597,29 @@ component eb_blackstrip_lite
             k_lb = 1.0 - exp(-6.283185307180 * 90.0 / (2.0 * sr));
             vu_k = 1.0 - exp(-32.0 / (0.065 * sr));
             env_k = exp(-32.0 / (0.104 * sr));
+        fir0 = 0.523172377206;
+            fir1 = 0.329246102232;
+            fir2 = (0.0 - 0.00384206809);
+            fir3 = (0.0 - 0.11264684997);
+            fir4 = (0.0 - 0.014936155903);
+            fir5 = 0.047084574427;
+            fir6 = 0.011426536773;
+            fir7 = (0.0 - 0.017730820949);
+            fir8 = (0.0 - 0.005110866348);
+            fir9 = 0.004923359225;
+            if (sr < 46000.0)
+            {
+                fir0 = 0.553601023339;
+                fir1 = 0.330415036204;
+                fir2 = (0.0 - 0.033264831099);
+                fir3 = (0.0 - 0.118169564343);
+                fir4 = 0.007239219879;
+                fir5 = 0.05394360103;
+                fir6 = (0.0 - 0.00172170417);
+                fir7 = (0.0 - 0.02325865461);
+                fir8 = 0.000270906537;
+                fir9 = 0.007745478902;
+            }
             bz1 = 0.0;
             bz2 = 0.0;
             mono_run = 0;
@@ -1453,16 +1487,16 @@ component eb_blackstrip_lite
             ho2 = ho1;
             ho1 = ho0;
             ho0 = ro;
-            f32<2> wet = 0.523172377206 * he4;
-            wet = wet + 0.329246102232 * (ho4 + ho5);
-            wet = wet + (0.0 - 0.00384206809) * (he3 + he5);
-            wet = wet + (0.0 - 0.11264684997) * (ho3 + ho6);
-            wet = wet + (0.0 - 0.014936155903) * (he2 + he6);
-            wet = wet + 0.047084574427 * (ho2 + ho7);
-            wet = wet + 0.011426536773 * (he1 + he7);
-            wet = wet + (0.0 - 0.017730820949) * (ho1 + ho8);
-            wet = wet + (0.0 - 0.005110866348) * (he0 + he8);
-            wet = wet + 0.004923359225 * (ho0 + ho9);
+            f32<2> wet = fir0 * he4;
+            wet = wet + fir1 * (ho4 + ho5);
+            wet = wet + fir2 * (he3 + he5);
+            wet = wet + fir3 * (ho3 + ho6);
+            wet = wet + fir4 * (he2 + he6);
+            wet = wet + fir5 * (ho2 + ho7);
+            wet = wet + fir6 * (he1 + he7);
+            wet = wet + fir7 * (ho1 + ho8);
+            wet = wet + fir8 * (he0 + he8);
+            wet = wet + fir9 * (ho0 + ho9);
             if (warm > 0)
             {
                 warm = warm - 1;

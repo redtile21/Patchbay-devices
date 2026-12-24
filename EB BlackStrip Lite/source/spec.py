@@ -40,7 +40,7 @@ SPEC = {
         ("Delta", "DELTA", False, "Listen to only what the clipper removes", "delta", None, "ear.svg"),
         ("LUFS", "LUFS_ON", True, "Loudness meter on; switch it off and on to restart INT", "lufs_on", None, "center-peak.svg"),
     ],
-    "cols": 2, "meters": {}, "vectors": 2, "display_w": 8, "display_h": 45, "revision": 1,
+    "cols": 2, "meters": {}, "vectors": 2, "display_w": 8, "display_h": 45, "revision": 2,
     "log_params": ("MONO_HZ", "HP_HZ", "LP_HZ", "LOW_HZ", "LM_HZ", "HM_HZ", "HIGH_HZ"), "log_domain": 7, "log_engine_domain": 7,
     "units": {k: 4 for k in ("MONO_HZ", "HP_HZ", "LP_HZ", "LOW_HZ", "LM_HZ", "HM_HZ", "HIGH_HZ")},
     "latency": (LATENCY, 0),

@@ -10,7 +10,9 @@ TEXT = {
     "eb.enhance": (
         "EB Enhance",
         "A one-knob enhancer: turn up Amount and the sound gets denser, warmer and louder in one move. Three bands are "
-        "compressed and saturated, then a master compressor and a limiter hold the result at -0.5 dB."),
+        "compressed and saturated, then a master compressor and a limiter hold the "
+        "sample peaks at -0.5 dB. True peaks (between the samples) can pass 0 dB when Amount is high: use a true-peak "
+        "limiter, such as EB Limiter, last on a master."),
     "eb.enhance.amount": (
         "Amount",
         "How much. Compression, saturation, width, band levels and limiting all rise together. 60 % is the mode as "

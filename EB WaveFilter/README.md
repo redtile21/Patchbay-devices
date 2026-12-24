@@ -44,7 +44,7 @@ old display back.
 | --- | --- |
 | Wavetable | The table the filter is drawn from, in Bitwig's 3D view. Click its name to browse. Each frame is read as its harmonics: a sawtooth frame passes everything flat, a saw through a lowpass gives a lowpass. |
 | Position | Where in the table the filter takes its shape, 0-100 %. The control to automate or modulate. |
-| Cutoff | Moves the whole curve, 20 Hz to 20 kHz: the corner (or centre) of the factory tables. Exactly, where the table's 20th harmonic sits. |
+| Cutoff | Moves the whole curve, 20 Hz to 20 kHz: the corner (or centre) of the factory tables. Exactly, where the table's 20th harmonic sits. In 96 kHz projects it goes no lower than about 26 Hz, in 192 kHz ones about 53 Hz. |
 | Resonance | Sharpens the curve: peaks rise (up to +24 dB) and dips sink, over about 1.5 octaves. |
 | Depth | 0 % flat, 100 % the table, 200 % twice its dB. |
 | Invert | Turns the curve upside down: a lowpass becomes a highpass, peaks become notches. |

@@ -138,12 +138,12 @@ def t_latency():
             gd = -np.gradient(np.unwrap(np.angle(H)), f[1]) / (2 * np.pi) * sr
             g = gd[(f > 1000) & (f < 5000)].mean()
             check(f"{sr} {nm}: {g:.2f} samples", abs(g - LATENCY) < 0.6)
-    f, H, y = response(clip_on=1)
-    m = 20 * np.log10(np.abs(H))
-    for hz in (100, 5000, 10000, 15000, 16000):
-        v = m[np.argmin(abs(f - hz))]
-        check(f"clip stage flat at {hz}: {v:+.2f} dB", abs(v) < 0.25)
-    print(f"  at 18 kHz: {m[np.argmin(abs(f - 18000))]:+.2f} dB")
+    for sr in (44100, 48000, 96000):
+        f, H, y = response(sr, clip_on=1)
+        m = 20 * np.log10(np.abs(H))
+        for hz, most in ((100, .25), (5000, .25), (10000, .25), (15000, .25), (16000, .25), (18000, 1.0)):
+            v = m[np.argmin(abs(f - hz))]
+            check(f"{sr}: clip stage at {hz}: {v:+.2f} dB", abs(v) < most)
 
 
 def t_eq():
