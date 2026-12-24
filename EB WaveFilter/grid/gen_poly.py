@@ -29,7 +29,7 @@ POLY_OFF = 1.1                # seconds after a switch to Mono that Poly stops i
 POLY_SETTLE = 0.9             # seconds Poly's own engine runs (its Auto Gain settling) before it takes over
 
 # the kernel job's state, shared (one writer builds for every voice): poly_ref.Bank
-JOB_SHARED = ("bdep binv bph bres cdb cpi cpr csum ddb dsil dsl dv fbits fi flen fn fsg fst haslast hcv hgi hgr jgd "
+JOB_SHARED = ("bdep binv bph bres cdb cpi cpr csum ddb dsil dsl dv fdiv fi flen fn fsg fst haslast hcv hgi hgr jgd "
               "jhn jmax jmin jmp jon jpk jpos jsil jsl jst laststep pfb pnone ps0 ps1 pw redq sdb wki wkr zi64 zr64 "
               "jbank jm jpurp jcr since hasbuilt bpos bv0 bv1 blast bvc").split()
 

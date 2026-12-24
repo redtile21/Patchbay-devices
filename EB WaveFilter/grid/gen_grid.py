@@ -244,7 +244,7 @@ def pooled_jobs(source: str, rate: float = POOL_RATE, cap: float = POOL_CAP, tag
 # the new size (a new note: at once). Each voice keeps its engines, input history and its own Cutoff (the engine's
 # rate), so voices may differ in Cutoff within an octave. Three kernel banks instead of two, so a voice a little
 # behind never reads the bank being rewritten. The arithmetic is the device's.
-SHAPE_SHARED = ("bdep binv bph bres cdb cpi cpr csum ddb dsil dsl dv fbits fi flen fn fsg fst haslast hcv hgi hgr jgd "
+SHAPE_SHARED = ("bdep binv bph bres cdb cpi cpr csum ddb dsil dsl dv fdiv fi flen fn fsg fst haslast hcv hgi hgr jgd "
                 "jhn jmax jmin jmp jon jpk jpos jsil jsl jst laststep pfb pnone ps0 ps1 pw redq sdb wki wkr zi64 zr64 "
                 "jbank jm jpurp jcr since hasbuilt bpos bv0 bv1 blast bvc kr ki").split()
 

@@ -197,7 +197,7 @@ component eb_wavefilter
     i32 hcv = 0;
     // the resumable FFT (on wkr, wki)
     i32 fn = 0;
-    i32 fbits = 0;
+    i32 fdiv = 1;         // 65536 / fn
     f32 fsg = 0.0;
     i32 fst = 0;
     i32 fi = 0;
@@ -483,15 +483,8 @@ component eb_wavefilter
         {
             while (done < budget && fi < fn)
             {
-                i32 x = fi;
-                i32 r = 0;
-                i32 b = 0;
-                while (b < fbits)
-                {
-                    r = r * 2 + x % 2;
-                    x = x / 2;
-                    b = b + 1;
-                }
+                // fi's bits in reverse: 16 of them from the 9-bit table, then only the size's
+                i32 r = (rv[fi % 512] * 128 + rv[fi / 512] / 4) / fdiv;
                 if (r > fi)
                 {
                     f32 tr = wkr[fi];
@@ -552,13 +545,7 @@ component eb_wavefilter
         fsg = sgn;
         fst = 0;
         fi = 0;
-        fbits = 0;
-        i32 x = n;
-        while (x > 1)
-        {
-            x = x / 2;
-            fbits = fbits + 1;
-        }
+        fdiv = 65536 / n;
     }
 
     i32 level(f32 f, f32 sr)
