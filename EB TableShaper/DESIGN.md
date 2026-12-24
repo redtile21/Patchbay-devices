@@ -766,3 +766,10 @@ domain, where Bitwig appears to take the value for a gain and show 20 log10 of i
 DECIBEL (1), as Filar's Output (polarity/bitwig-devices, tests/test_filar.py): `decibels()` in the document builders.
 Stored values and what the Nitro receives stay in dB. Origin 3: the knob's arc starts at the default, 0 dB.
 Here: Drive, Tone and Output, and the Grid module's (rev 3) Drive Amount.
+
+**Less CPU (rev 4, 2026-12-23).** The shaped signal is bit for bit the same (C builds of both versions: every Quality, silence, Position
+moving, Quality switches, a table load). `ad2n` keeps the second integral at the last two curve inputs, per path and channel, in each of the two
+steps (not blended: the weight moves with Position), so a curve sample reads the table once instead of three times; a change of steps drops
+them, and nearly equal inputs still go through `ad2`. mix.nitro's dry path rests after 2 s at Mix 100 % and runs for 512 samples
+before Mix moves again. The tiles redraw the level marker every 32 samples. C build with the tiles: 320 ns a sample becomes 220 at
+4x, 495 becomes 311 at 8x. Test: `rest`; `mixsteps` compares with `ref.mix_go`.

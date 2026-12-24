@@ -1,5 +1,5 @@
 """Runs EB TableShaper's own Nitro (translated to C by nitro2c.py, built by build.sh) against ref.py.
-Run: sh build.sh && uv run --with numpy python test_nitro.py [ref|steps|clean|switch|late|swap|jitter|loadclick|stress|scope|mixsteps|finite|autogain|loadlevel|all]"""
+Run: sh build.sh && uv run --with numpy python test_nitro.py [ref|steps|clean|switch|late|swap|jitter|loadclick|stress|scope|mixsteps|rest|finite|autogain|loadlevel|all]"""
 from __future__ import annotations
 
 import ctypes
@@ -416,6 +416,8 @@ def t_mixsteps():
         p[:, col] = ramp[(np.arange(n) // 512) * 512]
         out, _ = device(fr, x, p, warm=12 * 48000)
         kw = {**base, name.lower(): p[:, col].astype(float)}
+        if name == "Mix":
+            kw["mix"] = ref.mix_go(kw["mix"])
         want, _, _ = ref.process(ref.cache_from_frames(fr), x, autogain=False, **kw)
         e = err_db(out[12000:], want[12000:])
         check(f"{name} in 512-sample steps, vs ref.py", e < -70, f"{e:.1f} dB")
@@ -425,6 +427,24 @@ def t_mixsteps():
             m[:20] = m[940:1061] = False
             r = 10 * math.log10(Z[m].sum() / Z.sum())
             check("Output steps: noise beside a 1 kHz sine", r < -58, f"{r:.1f} dB")
+
+
+def t_rest():
+    """The dry path rests after 2 s at Mix 100 %: Mix leaving it (512 samples late) matches ref.py, which never rests, at
+    every Quality; Mix switched on and off 100 % in rhythm isn't late."""
+    n = int(1.0 * SR)
+    fr = ref.read_wt(OUR / "Soft to Fold.wt")
+    x = music(1.0)[:n]
+    leaves = np.where(np.arange(n) < n // 2, 1.0, 0.3)
+    gated = np.where((np.arange(n) // 4800) % 2 == 0, 0.3, 1.0)
+    for q in (0, 1, 2):
+        for name, mix, warm, model_mix in (("leaves 100 %", leaves, 12 * 48000, ref.mix_go(leaves)), ("gated", gated, 12 * 48000, gated)):
+            p = _row(n, autogain=False, position=0.7, drive=6.0, quality=q)
+            p[:, 5] = mix
+            out, _ = device(fr, x, p, warm=warm)
+            want, _, _ = ref.process(ref.cache_from_frames(fr), x, autogain=False, position=0.7, drive=6.0, quality=q, mix=model_mix)
+            e = err_db(out[12000:], want[12000:])
+            check(f"{2 << q}x, Mix {name}, vs ref.py", e < -70, f"{e:.1f} dB")
 
 
 def t_finite():
@@ -469,7 +489,7 @@ def t_autogain():
 
 
 TESTS = {"ref": t_ref, "steps": t_steps, "clean": t_clean, "switch": t_switch, "late": t_late, "swap": t_swap, "jitter": t_jitter, "loadclick": t_loadclick, "stress": t_stress, "scope": t_scope,
-         "mixsteps": t_mixsteps, "finite": t_finite, "autogain": t_autogain, "loadlevel": t_loadlevel}
+         "mixsteps": t_mixsteps, "rest": t_rest, "finite": t_finite, "autogain": t_autogain, "loadlevel": t_loadlevel}
 
 if __name__ == "__main__":
     which = sys.argv[1:] or ["all"]

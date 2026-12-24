@@ -15,6 +15,7 @@ component eb_tableshaper_scope1
     f32[13] shown;      // the scope as shown (blended)
     f32[12] packed;     // code, three to a float (only those holding new codes are repacked)
     i32 magic = 0;
+    i32 mark = 0;       // samples until the marker is next drawn (every 32)
 
     reset
     {
@@ -90,10 +91,15 @@ component eb_tableshaper_scope1
             i32 pb = (17 + jm) / 3;
             packed[pb] = pack(pb);
         }
-        code[30] = enc(mx);
-        code[31] = enc(my);
-        code[32] = enc(ml);
-        packed[10] = pack(10);
+        mark = mark - 1;
+        if (mark <= 0)
+        {
+            mark = 32;
+            code[30] = enc(mx);
+            code[31] = enc(my);
+            code[32] = enc(ml);
+            packed[10] = pack(10);
+        }
         d0 = <packed[0], packed[1], packed[2], packed[3]>;
         d1 = <packed[4], packed[5], packed[6], packed[7]>;
         d2 = <packed[8], packed[9], packed[10], packed[11]>;

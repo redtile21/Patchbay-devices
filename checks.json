@@ -6,7 +6,7 @@
     {"name": "compile EB TableShaper as C", "dir": "EB TableShaper/design/nitro_c", "run": "sh build.sh"}
   ],
   "test": [
-    {"name": "EB TableShaper nitro {}", "for": ["ref", "steps", "clean", "switch", "late", "swap", "jitter", "loadclick", "stress", "scope", "mixsteps", "finite", "autogain", "loadlevel"],
+    {"name": "EB TableShaper nitro {}", "for": ["ref", "steps", "clean", "switch", "late", "swap", "jitter", "loadclick", "stress", "scope", "mixsteps", "rest", "finite", "autogain", "loadlevel"],
      "dir": "EB TableShaper/design/nitro_c", "run": "python test_nitro.py {}", "with": ["numpy"], "ok": "ALL PASS"},
     {"name": "EB WaveFilter nitro", "dir": "EB WaveFilter/design/nitro_c", "run": "sh -c 'sh build.sh && uv run -q --no-project --with numpy python test_nitro.py'", "ok": "loadlevel: OK"},
     {"name": "EB TableShaper", "dir": "EB TableShaper/source", "run": "python test_dsp.py", "with": ["numpy"], "ok": "ALL PASS"},
