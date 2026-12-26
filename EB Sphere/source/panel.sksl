@@ -1,0 +1,295 @@
+// EB Sphere's three windows, told apart by their shape: the room in 3D (widest), the room from above, the height strip.
+// Numbers from view.nitro: knob positions -1..1. Room units: x right, y front, z up, half the room's width is 1; the knobs reach
+// BOX, and the walls that reflect are a little further out (ref.py BOX and WALL).
+uniform float4 audioLow;
+uniform float4 audioMedium;
+uniform float4 audioHigh;
+
+const float3 BOX = float3(1., 1.2, 1.2);
+const float3 WALLS = float3(1.2500, 1.5000, 1.5000);
+const float3 AMBER = float3(1., .62, .20);
+
+float lowbits(float v) { return v - 4096. * floor(v / 4096.); }
+float highbits(float v) { return floor(v / 4096.) / 255.; }
+float3 crumb(int k) {
+    float v = k < 4 ? (k < 2 ? (k == 0 ? audioMedium.x : audioMedium.y) : (k == 2 ? audioMedium.z : audioMedium.w))
+                    : (k < 6 ? (k == 4 ? audioHigh.x : audioHigh.y) : (k == 6 ? audioHigh.z : audioHigh.w));
+    float z = floor(v / 65536.);
+    float y = floor((v - 65536. * z) / 256.);
+    return (float3(v - 65536. * z - 256. * y, y, z) / 254. - .5) * 2.4;
+}
+
+// The camera: behind the listener, above and a little to the right. World to screen (y up) and depth.
+const float CA = .9950;   // cos, sin of the turn
+const float SA = .0998;
+const float CB = .8870;   // cos, sin of the tilt
+const float SB = .4618;
+const float FAR = 6.2;
+const float ZOOM = 3.30;
+float3 project(float3 q) {
+    float side = q.x * CA + q.y * SA;
+    float ahead = q.y * CA - q.x * SA;
+    float depth = ahead * CB - q.z * SB + FAR;
+    return float3(ZOOM * float2(side, ahead * SB + q.z * CB) / depth, depth);
+}
+float3 unturn(float3 c) {      // camera axes (side, up, forward) to room axes
+    float ahead = c.z * CB + c.y * SB;
+    float z = c.y * CB - c.z * SB;
+    return float3(c.x * CA - ahead * SA, c.x * SA + ahead * CA, z);
+}
+// Ray and ball: distance along the ray, or -1.
+float ball(float3 o, float3 d, float3 c, float r) {
+    float3 q = o - c;
+    float b = dot(q, d);
+    float h = b * b - dot(q, q) + r * r;
+    return h < 0. ? -1. : -b - sqrt(h);
+}
+float grid(float v, float every, float width) {
+    float q = abs(fract(v / every + .5) - .5) * every;
+    return 1. - smoothstep(width * .4, width * 1.4, q);
+}
+// The left (-1) and right (+1) point of a wide sound, as the DSP's spread().
+float3 pair(float3 s, float wide, float hand) {
+    float d = max(length(s), .0001);
+    float a = wide * .7854;
+    float lat = clamp(asin(clamp(s.x / d, -1., 1.)), a - 1.5708, 1.5708 - a) + hand * a;
+    float n = length(s.yz);
+    float2 dir = n > .0001 ? s.yz / n : float2(1., 0.);
+    return float3(sin(lat), cos(lat) * dir) * d;
+}
+float3 curve(float3 a, float3 b, float3 c, float3 d, float t) {   // from b to c
+    return b + .5 * t * (c - a + t * (2. * a - 5. * b + 4. * c - d + t * (3. * (b - c) + d - a)));
+}
+// Distance to a line that may have no length (sdseg divides by zero there, and the window goes black).
+float seg(float2 p, float2 a, float2 b) {
+    float2 ba = b - a;
+    float2 pa = p - a;
+    return length(pa - ba * clamp(dot(pa, ba) / max(dot(ba, ba), .0000001), 0., 1.));
+}
+float dash(float2 p, float2 a, float2 b, float w) {
+    return 1. - smoothstep(w * .5, w * 1.4, seg(p, a, b));
+}
+// A whole number, digit height h, ending at x = right.
+float count_at(float2 p, float2 o, float h, float v) {
+    float w = h * .5;
+    float lit = digit((p - o) / w - float2(-1., 0.), mod(v, 10.));
+    if (v > 9.5) lit = max(lit, digit((p - o) / w - float2(-2.45, 0.), mod(floor(v / 10.), 10.)));
+    if (v > 99.5) lit = max(lit, digit((p - o) / w - float2(-3.9, 0.), floor(v / 100.)));
+    return lit;
+}
+
+half4 main(float2 fragCoord) {
+    float3 s = (float3(lowbits(audioLow.x), lowbits(audioLow.y), lowbits(audioLow.z)) / 4094. - .5) * 2.4;
+    float phase = highbits(audioLow.x);
+    float level = highbits(audioLow.y);
+    float wide = highbits(audioLow.z);
+    float nf = lowbits(audioLow.w) / 4094.;
+    float room = highbits(audioLow.w);
+    float shape = iResolution.x / iResolution.y;
+    float metres = .4 * exp(3.912 * nf);              // half the room's width
+    float glow = .45 + .75 * level;
+    float2 uv = fragCoord / iResolution.xy;
+    float3 ink = float3(.66, .63, .55);
+    float3 c = float3(.030, .031, .033);
+
+    if (shape < 1.05) {                                // from above, or the height strip: -1.1 to 1.1
+        bool strip = shape < .5;
+        float2 p = float2((uv.x * 2.2 - 1.1) * (strip ? shape : 1.), 1.1 - uv.y * 2.2);
+        float px = 2.2 / iResolution.y;
+        float2 at = strip ? float2(0., s.z) : s.xy;
+        if (strip) {
+            c += ink * .10 * grid(p.y, .5, px * .8);
+            c += ink * .22 * (1. - smoothstep(px * .5, px * 1.5, abs(p.y)));
+        } else {
+            float r = length(p);
+            c += float3(.030, .026, .018) * exp(-r * r * 1.2);
+            c += ink * .11 * grid(r, .25, px * .8) * step(.13, r);
+            c += ink * .06 * max(1. - smoothstep(0., px, abs(p.x)), 1. - smoothstep(0., px, abs(p.y)));
+            float head = min(abs(r - .085), max(sdseg(p, float2(-.03, .085), float2(0., .125)), 0.));
+            head = min(head, sdseg(p, float2(.03, .085), float2(0., .125)));
+            head = min(head, min(sdseg(p, float2(-.10, -.025), float2(-.10, .025)), sdseg(p, float2(.10, -.025), float2(.10, .025))));
+            c = mix(c, ink * .85, 1. - smoothstep(px * .5, px * 1.6, head));
+        }
+        float2 was = at;
+        for (int k = 0; k < 8; k++) {
+            float3 t = crumb(k);
+            float2 to = strip ? float2(0., t.z) : t.xy;
+            float fade = max(0., 1. - (float(k) + phase) / 8.);
+            c += AMBER * .45 * fade * fade * dash(p, was, to, px * (1. + 2. * fade)) * step(.004, length(was - to));
+            was = to;
+        }
+        if (!strip && wide > .02) {
+            for (int j = 0; j < 2; j++) {
+                float2 q = pair(s * BOX, wide, j == 0 ? -1. : 1.).xy / BOX.xy;
+                float d = length(p - q);
+                c += AMBER * (.55 * exp(-d * d * 500.) + .22 * exp(-d * d * 60.)) * glow;
+            }
+        }
+        float d = length(p - at);
+        c += AMBER * (.75 * exp(-d * d * 420.) + .34 * glow * exp(-d * d * 32.));
+        return half4(half3(min(c, float3(1.))), 1.);
+    }
+
+    // The room in 3D. p: screen, y up, 1 = half the window's height.
+    s *= BOX;
+    float2 p = float2((uv.x * 2. - 1.) * shape, 1. - uv.y * 2.);
+    float px = 2. / iResolution.y;
+    float2 lens = p + float2(0., -.08);
+    float3 dir = normalize(unturn(float3(lens, ZOOM)));
+    float3 eye = unturn(float3(0., 0., -FAR));
+    float3 inv = 1. / dir;
+    float3 t1 = (-WALLS - eye) * inv;
+    float3 t2 = (WALLS - eye) * inv;
+    float3 tn = min(t1, t2);
+    float3 tf = max(t1, t2);
+    float enter = max(tn.x, max(tn.y, tn.z));
+    float leave = min(tf.x, min(tf.y, tf.z));
+    float size = mix(.21, .085, nf);                   // the head, against the room
+    float r = size * .62;
+    float3 left = pair(s, wide, -1.);
+    float3 right = pair(s, wide, 1.);
+    bool two = wide > .02;
+
+    if (leave > enter) {
+        float3 w = eye + dir * leave;                  // the inner side of the far walls and the floor
+        bool on_floor = tf.z <= min(tf.x, tf.y);
+        bool on_side = !on_floor && tf.x < tf.y;
+        float2 g = on_floor ? w.xy : (on_side ? w.yz : w.xz);
+        float3 face = on_floor ? float3(.085, .081, .074) : (on_side ? float3(.052, .053, .055) : float3(.066, .066, .065));
+        c = face;
+        // floor lines every metre, or every 5 in a big room; the walls carry them faintly
+        float every = metres < 4. ? (metres < 1. ? .25 : 1.) : 5.;
+        float line = px * leave / ZOOM * (on_floor ? 1.5 : .9);
+        float2 gm = g / 1.;
+        float lines = max(grid(gm.x, every / metres, line), grid(gm.y, every / metres, line));
+        c += ink * (on_floor ? .17 : .06) * lines;
+        // the sound lights the room, more with Room
+        float3 to = s - w;
+        float near = dot(to, to);
+        c += AMBER * glow * (.055 + .10 * room) / (.22 + near);
+        // edges
+        float3 e = WALLS - abs(w);
+        float edge = on_floor ? min(e.x, e.y) : (on_side ? min(e.y, e.z) : min(e.x, e.z));
+        c += ink * .30 * (1. - smoothstep(line * .5, line * 1.8, edge));
+        if (on_floor) {                                // shadows: the head's, and the sound's own pool of light under it
+            float hd = length(w.xy);
+            c *= 1. - .55 * exp(-hd * hd / (size * size * 1.3));
+            float sd = length(w.xy - s.xy);
+            c *= 1. - .60 * exp(-sd * sd / (r * r * 1.1));
+            c += AMBER * .30 * (1. - smoothstep(line * .6, line * 1.8, abs(sd - r * 1.25)));
+        }
+        // where the first reflections bounce: straight to the mirror image, on the walls you can see
+        if (room > .01) {
+            for (int k = 0; k < 4; k++) {
+                float wall = k == 0 ? -WALLS.x : (k == 1 ? WALLS.x : (k == 2 ? WALLS.y : -WALLS.z));
+                float along = k < 2 ? s.x : (k == 2 ? s.y : s.z);
+                float3 hit = s * wall / (2. * wall - along);
+                hit = k < 2 ? float3(wall, hit.yz) : (k == 2 ? float3(hit.x, wall, hit.z) : float3(hit.xy, wall));
+                float hd = length(w - hit);
+                c += AMBER * (.25 + .75 * room) * (.50 * exp(-hd * hd * 1100.) + .13 * exp(-hd * hd * 60.));
+            }
+        }
+    }
+    // the room's nearest corner edges, faint
+    float back = 0.;
+    float3 k0 = project(float3(-WALLS.x, -WALLS.y, -WALLS.z));
+    float3 k1 = project(float3(WALLS.x, -WALLS.y, -WALLS.z));
+    float3 k2 = project(float3(-WALLS.x, -WALLS.y, WALLS.z));
+    float3 k3 = project(float3(WALLS.x, -WALLS.y, WALLS.z));
+    float3 k4 = project(float3(-WALLS.x, WALLS.y, WALLS.z));
+    float3 k5 = project(float3(WALLS.x, WALLS.y, WALLS.z));
+    back = max(back, dash(lens, k0.xy, k2.xy, px));
+    back = max(back, dash(lens, k1.xy, k3.xy, px));
+    back = max(back, dash(lens, k2.xy, k3.xy, px));
+    back = max(back, dash(lens, k2.xy, k4.xy, px));
+    back = max(back, dash(lens, k3.xy, k5.xy, px));
+
+    // the listener: head, nose, ears, lit by the sound
+    float solid = 1000.;
+    float3 skin = float3(0.);
+    for (int k = 0; k < 4; k++) {
+        float3 o = k == 0 ? float3(0.) : (k == 1 ? float3(0., size * 1.02, -size * .08) : float3(k == 2 ? -size : size, 0., 0.));
+        float t = ball(eye, dir, o, k == 0 ? size : (k == 1 ? size * .24 : size * .27));
+        if (t > 0. && t < solid) {
+            solid = t;
+            float3 n = normalize(eye + dir * t - o);
+            float3 l = s - eye - dir * t;
+            float key = max(dot(n, normalize(float3(-.35, -.45, .82))), 0.);
+            float lamp = max(dot(n, normalize(l)), 0.) / (.30 + dot(l, l));
+            float rim = pow(1. - max(-dot(n, dir), 0.), 3.);
+            skin = float3(.40, .39, .36) * (.16 + .62 * key) + AMBER * (.42 * lamp * glow) + ink * .16 * rim;
+        }
+    }
+    if (solid < 999.) c = skin;
+
+    // trail and drop line; the head hides what is behind it
+    float3 at = project(s);
+    float3 foot = project(float3(s.xy, -WALLS.z));
+    float hidden = solid < 999. ? 1. : 0.;
+    float3 q0 = s;
+    float3 q1 = s;
+    float3 q2 = crumb(0) * BOX;
+    float3 from = at;
+    float trail = 0.;
+    for (int k = 0; k < 8; k++) {
+        float3 q3 = crumb(k < 7 ? k + 1 : 7) * BOX;
+        for (int j = 1; j < 4; j++) {
+            float f = float(j) / 3.;
+            float3 to = project(curve(q0, q1, q2, q3, f));
+            float fade = max(0., 1. - (float(k) + f * .9 + phase - .5) / 8.);
+            float lit = fade * fade * (dash(lens, from.xy, to.xy, px * (1. + 3.2 * fade)) + .30 * (1. - smoothstep(0., .07, seg(lens, from.xy, to.xy))));
+            if (distance(from.xy, to.xy) > .0004 && (hidden < .5 || to.z < solid * .97)) trail = max(trail, lit);
+            from = to;
+        }
+        q0 = q1;
+        q1 = q2;
+        q2 = q3;
+    }
+    c += AMBER * .55 * min(trail, 1.);
+    if (hidden < .5 || at.z < solid * .97) {
+        float up = (lens.y - foot.y) / .035;
+        c += AMBER * .34 * dash(lens, at.xy, foot.xy, px) * step(.45, fract(up));
+    }
+
+    // the sound: a glowing ball; a wide stereo sound adds its left and right points
+    for (int k = 0; k < 3; k++) {
+        if (k > 0 && !two) break;
+        float3 o = k == 0 ? s : (k == 1 ? left : right);
+        float3 on = k == 0 ? at : project(o);
+        float rr = k == 0 ? r * (two ? 1. - .35 * min(wide * 2., 1.) : 1.) : r * .62;
+        float seen = rr * ZOOM / on.z;
+        float d = length(lens - on.xy);
+        bool behind = hidden > .5 && on.z > solid;
+        float halo = exp(-d * d / (seen * seen * 5.)) * .55 + exp(-d / (seen * 4.)) * .22;
+        c += AMBER * halo * glow * (behind ? .35 : 1.) * (k == 0 ? 1. : .6);
+        float cover = behind ? 0. : 1. - smoothstep(seen - px, seen + px, d);
+        float core = 1. - smoothstep(0., 1., d / seen);
+        float3 body = mix(float3(.98, .50, .12), float3(1., .93, .72), core * (.45 + .55 * level));
+        float2 hi = (lens - on.xy) / seen - float2(-.32, .36);
+        body += float3(.35) * exp(-dot(hi, hi) * 14.);
+        c = mix(c, min(body * (k == 0 ? 1. : .80), float3(1.)), cover);
+    }
+    c += ink * .13 * back;
+
+    // readout: distance, side angle, height angle
+    float3 u = s * metres;
+    float dist = length(u);
+    float level_way = length(u.xy);
+    float turn = level_way > .001 ? floor(abs(atan(u.x, u.y)) * 57.29578 + .5) : 0.;
+    float lift = dist > .001 ? floor(abs(asin(clamp(u.z / dist, -1., 1.))) * 57.29578 + .5) : 0.;
+    float2 f = uv * float2(100. * shape, 100.);        // y down, 100 high
+    float text = 0.;
+    text = max(text, unumber(f, float2(17., 91.), 4.6, dist));
+    text = max(text, letter((f - float2(18.6, 91.)) / 2.3, 13.));
+    float mid = 50. * shape;
+    text = max(text, count_at(f, float2(mid + 1., 91.), 4.6, turn));
+    if (turn > .5 && turn < 179.5) text = max(text, letter((f - float2(mid + 2.8, 91.)) / 2.3, u.x < 0. ? 12. : 18.));
+    float end = 100. * shape - 14.;
+    text = max(text, count_at(f, float2(end, 91.), 4.6, lift));
+    if (lift > .5) {
+        text = max(text, letter((f - float2(end + 1.8, 91.)) / 2.3, u.z > 0. ? 21. : 4.));
+        text = max(text, letter((f - float2(end + 5.1, 91.)) / 2.3, u.z > 0. ? 16. : 14.));
+    }
+    c = mix(c, float3(1., .72, .34) * .92, text);
+    return half4(half3(clamp(c, 0., 1.)), 1.);
+}

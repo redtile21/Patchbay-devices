@@ -1,0 +1,106 @@
+// EB Sphere's display feed: where the sound is now, a trail of its last eight places, and how loud it is.
+// Every number is a whole one below 2^24, which a float carries exactly; panel.sksl unpacks them.
+//   now:    x 12 bits + 4096 x trail phase (8 bits) | y 12 + 4096 x level 8 | z 12 + 4096 x width 8 | near/far 12 + 4096 x room 8
+//   recent, older: a trail point each, x + 256 y + 65536 z, newest first
+// x, y, z run from -1.2 to 1.2 (shares of the room). The width is 0 while the input is mono.
+component eb_sphere_view
+{
+    audio_inport in;
+    audio_inport f32<4> place;
+    audio_inport f32 width = 30.0;
+    audio_inport f32 room = 30.0;
+
+    audio_outport f32<4> now;
+    audio_outport f32<4> recent;
+    audio_outport f32<4> older;
+
+    i32 magic = 0;
+    f32 loud = 0.0;
+    f32 mid_e = 0.0;
+    f32 side_e = 0.0;
+    f32 stereo = 1.0;
+    i32 count = 0;
+    i32 step_len = 3600;
+    f32 fall = 0.0;
+    f32 slow = 0.0;
+    f32[4] spot;
+    f32[8] trail;
+    f32[4] shown;
+
+    reset
+    {
+        magic = 0;
+    }
+
+    f32 whole(f32 value, f32 top)
+    {
+        return floor(fmax(0.0, fmin(1.0, value)) * top + 0.5);
+    }
+
+    f32 packed()
+    {
+        return whole(spot[0] / 2.4 + 0.5, 254.0) + 256.0 * whole(spot[1] / 2.4 + 0.5, 254.0) + 65536.0 * whole(spot[2] / 2.4 + 0.5, 254.0);
+    }
+
+    process
+    {
+        f32<4> p = place;
+        f32 left = in[0];
+        f32 right = in[1];
+        f32 p_width = width;
+        f32 p_room = room;
+        for (i32 i = 0; i < 4; i++)
+        {
+            spot[i] = p[i];
+        }
+        if (magic != 5150)
+        {
+            magic = 5150;
+            loud = 0.0;
+            mid_e = 0.0;
+            side_e = 0.0;
+            stereo = 1.0;
+            count = 0;
+            step_len = cast(floor(EC.samplerate * 0.075), i32);
+            fall = exp(-1.0 / (0.15 * EC.samplerate));
+            slow = exp(-1.0 / (0.3 * EC.samplerate));
+            for (i32 j = 0; j < 8; j++)
+            {
+                trail[j] = packed();
+            }
+        }
+        if (fabs(left) < 1000000.0 && fabs(right) < 1000000.0)
+        {
+            f32 peak = fmax(fabs(left), fabs(right));
+            loud = fmax(peak, loud * fall);
+            mid_e = fabs(left + right) + slow * (mid_e - fabs(left + right));
+            side_e = fabs(left - right) + slow * (side_e - fabs(left - right));
+        }
+        if (mid_e + side_e > 0.0003)
+        {
+            // from 1 % difference on it counts as stereo
+            f32 want = fmin(1.0, fmax(0.0, 20.0 * side_e / (mid_e + side_e) - 0.2));
+            stereo = want + slow * (stereo - want);
+        }
+        count = count + 1;
+        if (count >= step_len)
+        {
+            count = 0;
+            for (i32 k = 7; k > 0; k--)
+            {
+                trail[k] = trail[k - 1];
+            }
+            trail[0] = packed();
+        }
+        // -48 to 0 dB as 0 to 1
+        f32 level = 1.0 + 0.1809 * log(fmax(loud, 0.00001));
+        f32 phase = cast(count, f32) / cast(step_len, f32);
+        shown[0] = whole(spot[0] / 2.4 + 0.5, 4094.0) + 4096.0 * whole(phase, 255.0);
+        shown[1] = whole(spot[1] / 2.4 + 0.5, 4094.0) + 4096.0 * whole(level, 255.0);
+        shown[2] = whole(spot[2] / 2.4 + 0.5, 4094.0) + 4096.0 * whole(0.01 * p_width * stereo, 255.0);
+        shown[3] = whole(spot[3], 4094.0) + 4096.0 * whole(0.01 * p_room, 255.0);
+        now = <shown[0], shown[1], shown[2], shown[3]>;
+        recent = <trail[0], trail[1], trail[2], trail[3]>;
+        older = <trail[4], trail[5], trail[6], trail[7]>;
+    }
+}

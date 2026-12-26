@@ -1,0 +1,17 @@
+component eb_sphere_drag_probe
+{
+    audio_inport in;
+    audio_inport f32 pos_x = 0.0;
+    audio_inport f32 pos_y = 50.0;
+    audio_inport f32 pos_z = 0.0;
+
+    audio_outport out;
+    audio_outport f32<4> display;
+
+    process
+    {
+        // Audio passes through. The display gets the positions as the DSP receives them, modulation included.
+        out = in;
+        display = <pos_x * 0.01, pos_y * 0.01, pos_z * 0.01, 1.0>;
+    }
+}
