@@ -41,6 +41,7 @@ Details in [EB BlackStrip/README.md](EB%20BlackStrip/README.md) and
 | [EB Clipper](Bitwig-6.1.10/EB%20Clipper.bwdevice) | Audio FX | Input, ceiling, softness, tilt, Delta (hear what is removed), auto gain, 2x or 4x oversampling. | [Preview](previews/eb-clipper.png) |
 | [EB Visualizer](Bitwig-6.1.10/EB%20Visualizer.bwdevice) | Audio FX | Six displays, four at a time: spectrum with the strongest note, spectrogram, waveform, loudness history, goniometer and a stereo field of eight bands. | [Preview](previews/eb-visualizer.png) |
 | [EB Enhance](Bitwig-6.1.10/EB%20Enhance.bwdevice) | Audio FX | One-knob enhancer: turn up Amount and the sound gets denser, warmer and louder. Multiband compression and saturation, width, master compressor and lookahead limiter; Smooth, Tone, Heavy and Mids modes, Punch for drums, 2x or 4x oversampling. Works on its own; guide in [EB Enhance/README.md](EB%20Enhance/README.md). | [Preview](previews/eb-enhance.png) |
+| [EB Sphere](Bitwig-6.1.10/EB%20Sphere.bwdevice) | Audio FX | Places a sound around you: left/right, front/back, up/down and near/far, for headphones or speakers. A 3D room view with the sound as a glowing ball and a trail, a pad to drag it in, wall reflections and reverb that follow the room's size, and width for stereo sounds. Put modulators on the four position knobs to make it move. Needs no mod; guide in [EB Sphere/README.md](EB%20Sphere/README.md). | [Preview](previews/eb-sphere.png) |
 | [EB WaveFilter](Bitwig-6.1.10/EB%20WaveFilter.bwdevice) | Audio FX | Morphing filter drawn from a wavetable: each frame is a filter response and Position sweeps through them. Lowpass-bandpass-highpass by default; presets for a driven lowpass, moving notches, a flanger and vowels; any wavetable becomes a filter. Cutoff, Resonance, Depth, Invert, an FX slot and auto gain. Guide in [EB WaveFilter/README.md](EB%20WaveFilter/README.md). | [Preview](previews/eb-wavefilter.png) |
 | [EB TableShaper](Bitwig-6.1.10/EB%20TableShaper.bwdevice) | Audio FX | Waveshaper whose curves come from a wavetable: each frame is a transfer curve and Position morphs between them, from soft saturation into wavefolding. Presets for tube warmth, fuzz, folds, an octave-up rectifier, harmonic morphing and bit crushing; any wavetable becomes a shaper. Drive, Bias, Spread, Tone, 2x/4x/8x oversampling, an FX slot, auto gain, and a curve display with the signal's level on it. Guide in [EB TableShaper/README.md](EB%20TableShaper/README.md). | [Preview](previews/eb-tableshaper.png) |
 | [EB WaveFilter Grid](Bitwig-6.1.10/EB%20WaveFilter%20Grid.bwmodule) | Grid module | EB WaveFilter as a Grid module for the FX Grid and Poly Grid (Mono voice mode): the same filter, unchanged, with Position and Cutoff jacks and amount knobs, Input gain, Resonance, Depth, and Mix, Output, Invert, Auto Gain and Phase in the Inspector. Guide in [EB WaveFilter/grid/README.md](EB%20WaveFilter/grid/README.md). | [Preview](previews/eb-wavefilter-grid.png) |
@@ -56,6 +57,7 @@ Details in [EB BlackStrip/README.md](EB%20BlackStrip/README.md) and
 ([EB-BlackStrip-0.9.2.zip](releases/EB-BlackStrip-0.9.2.zip) for 6.1.7 to 6.1.9), or
 [EB-BlackStrip-Lite-0.1.0.zip](releases/EB-BlackStrip-Lite-0.1.0.zip) or
 [EB-Enhance-1.0.1.zip](releases/EB-Enhance-1.0.1.zip) or
+[EB-Sphere-0.1.0.zip](releases/EB-Sphere-0.1.0.zip) or
 [EB-WaveFilter-0.9.2.zip](releases/EB-WaveFilter-0.9.2.zip) or
 [EB-TableShaper-0.1.1.zip](releases/EB-TableShaper-0.1.1.zip), or the Grid modules
 [EB-WaveFilter-Grid-0.1.1.zip](releases/EB-WaveFilter-Grid-0.1.1.zip) and
@@ -73,6 +75,10 @@ presets (Init, Drum Bus, Vocal Lift, Bass Fatten, Pad Widen, Mix Glue, Loud & Pr
 **EB BlackStrip Lite**'s presets (Default, Vocal, Drums, Bass, Leads, Pads, Guitar, Bus): copy
 [EB BlackStrip Lite/presets](EB%20BlackStrip%20Lite/presets)' `.bwpreset` files (also in its ZIP) into a
 `Presets/EB BlackStrip Lite` folder. Its F1 help is `EB BlackStrip Lite.help.properties`, with the mod named below.
+
+**EB Sphere**'s presets (Init, Whisper Close, Behind You, Overhead, Far Hall, Wide Room): copy
+[EB Sphere/presets](EB%20Sphere/presets)' `.bwpreset` files (also in its ZIP) into a `Presets/EB Sphere` folder. Its F1 help is
+`EB Sphere.help.properties`, with the mod named below.
 
 **EB WaveFilter** needs its presets for its own wavetables: copy [EB WaveFilter/presets](EB%20WaveFilter/presets)'
 `.bwpreset` files (also in its ZIP) into a `Presets/EB WaveFilter` folder, then load **Init** on the device and choose

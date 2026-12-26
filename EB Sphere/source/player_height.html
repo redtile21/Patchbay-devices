@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EB Sphere listening test</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f1ea;--ink:#26231d;--dim:#6d665a;--line:#d5cdbd;--on:#b4530a;--onink:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#1d1b18;--ink:#ece6da;--dim:#a49b8b;--line:#3c3831;--on:#f0a04b;--onink:#1d1b18}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:26px;margin:0 0 8px}h2{font-size:17px;margin:0}p{margin:2px 0 10px;color:var(--dim)}
+ol{list-style:none;padding:0;margin:24px 0}li{padding:16px 0;border-top:1px solid var(--line)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button{font:inherit;min-height:40px;min-width:52px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:none;color:inherit;cursor:pointer}
+button[aria-pressed=true]{background:var(--on);border-color:var(--on);color:var(--onink);font-weight:600}
+button:focus-visible{outline:2px solid var(--on);outline-offset:2px}
+progress{flex:1;min-width:120px;accent-color:var(--on)}
+</style></head><body><main>
+<h1>Which one moves up and down best?</h1>
+<p>Use headphones, and turn off spatial audio and any headphone EQ. Press Play, then switch between X, Y and Z while it
+runs. All are equally loud. For each scene, ask: does it follow the description, and does it still sound natural?</p>
+<ol id="list">
+<!-- SCENES -->
+</ol></main>
+<script>
+// All three files run on one audio clock; switching only moves the gains.
+const KEYS=['X','Y','Z'];let current=null,ctx=null;
+for(const li of document.querySelectorAll('#list li')){
+  const s={li,pick:'X',b:{},g:{},src:null,buf:null};li.scene=s;
+  const row=document.createElement('div');row.className='row';
+  const btn=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;row.append(b);return b};
+  s.play=btn('Play',()=>current===s?stop():start(s));
+  for(const k of KEYS)s.b[k]=btn(k,()=>choose(s,k));
+  s.bar=document.createElement('progress');s.bar.max=1;s.bar.value=0;row.append(s.bar);li.append(row);
+  choose(s,'X');
+}
+function choose(s,k){s.pick=k;for(const j of KEYS){s.b[j].setAttribute('aria-pressed',j===k);
+  if(s.g[j])s.g[j].gain.setTargetAtTime(j===k?1:0,ctx.currentTime,.008)}}
+function stop(){const s=current;current=null;if(!s)return;if(s.src)for(const n of s.src)n.stop();s.src=null;s.g={};s.play.textContent='Play';s.bar.value=0}
+async function start(s){
+  stop();current=s;s.play.textContent='Loading';ctx=ctx||new AudioContext({sampleRate:48000});ctx.resume();
+  try{s.buf=s.buf||await Promise.all(KEYS.map(async k=>ctx.decodeAudioData(await (await fetch(encodeURIComponent(s.li.dataset.name+' - '+k+'.wav'))).arrayBuffer())))}
+  catch(e){if(current===s)current=null;s.play.textContent='Play';alert('Could not load the audio: '+e);return}
+  if(current!==s){s.play.textContent='Play';return}
+  s.t0=ctx.currentTime+.05;
+  s.src=KEYS.map((k,i)=>{const n=ctx.createBufferSource(),g=s.g[k]=ctx.createGain();n.buffer=s.buf[i];n.loop=true;
+    g.gain.value=k===s.pick?1:0;n.connect(g).connect(ctx.destination);n.start(s.t0);return n});
+  s.play.textContent='Stop'}
+setInterval(()=>{const s=current;if(s&&s.src)s.bar.value=Math.max(0,(ctx.currentTime-s.t0)%s.buf[0].duration/s.buf[0].duration)},100);
+</script></body></html>

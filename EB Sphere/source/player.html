@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EB Sphere listening test</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f1ea;--ink:#26231d;--dim:#6d665a;--line:#d5cdbd;--on:#b4530a;--onink:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#1d1b18;--ink:#ece6da;--dim:#a49b8b;--line:#3c3831;--on:#f0a04b;--onink:#1d1b18}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:26px;margin:0 0 8px}h2{font-size:17px;margin:0}p{margin:2px 0 10px;color:var(--dim)}
+ol{list-style:none;padding:0;margin:24px 0}li{padding:16px 0;border-top:1px solid var(--line)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button{font:inherit;min-height:40px;min-width:52px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:none;color:inherit;cursor:pointer}
+button[aria-pressed=true]{background:var(--on);border-color:var(--on);color:var(--onink);font-weight:600}
+button:focus-visible{outline:2px solid var(--on);outline-offset:2px}
+progress{flex:1;min-width:120px;accent-color:var(--on)}
+</style></head><body><main>
+<h1>Which ears sound more real?</h1>
+<p>Use headphones, and turn off spatial audio and any headphone EQ. Press Play, then switch between A and B while it
+runs. Both are equally loud. For each scene, ask: where is it, and is it outside my head?</p>
+<ol id="list">
+<!-- SCENES -->
+</ol></main>
+<script>
+let current=null;
+for(const li of document.querySelectorAll('#list li')){
+  const s={li,pick:'A',a:{}};
+  for(const k of 'AB'){const e=s.a[k]=new Audio(encodeURIComponent(li.dataset.name+' - '+k+'.wav'));e.loop=true;e.preload='auto';}
+  const row=document.createElement('div');row.className='row';
+  const btn=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;row.append(b);return b};
+  s.play=btn('Play',()=>s.a.A.paused?start(s):stop(s));
+  s.b={A:btn('A',()=>choose(s,'A')),B:btn('B',()=>choose(s,'B'))};
+  s.bar=document.createElement('progress');s.bar.max=1;s.bar.value=0;row.append(s.bar);li.append(row);
+  s.a.A.ontimeupdate=()=>{s.bar.value=s.a.A.currentTime/(s.a.A.duration||1);
+    if(Math.abs(s.a.A.currentTime-s.a.B.currentTime)>.03&&!s.a.A.paused)s.a[s.pick==='A'?'B':'A'].currentTime=s.a[s.pick].currentTime};
+  choose(s,'A');
+}
+function choose(s,k){s.pick=k;for(const j of 'AB'){s.a[j].muted=j!==k;s.b[j].setAttribute('aria-pressed',j===k)}}
+function stop(s){s.a.A.pause();s.a.B.pause();s.play.textContent='Play'}
+function start(s){if(current&&current!==s)stop(current);current=s;s.a.B.currentTime=s.a.A.currentTime;
+  Promise.all([s.a.A.play(),s.a.B.play()]).catch(()=>{});s.play.textContent='Stop'}
+</script></body></html>
