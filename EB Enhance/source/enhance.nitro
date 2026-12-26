@@ -9,6 +9,7 @@ component eb_enhance
     value_inport i32 mode;
     value_inport bool punch;
     value_inport bool os4;
+    value_inport bool level_match;
 
     audio_outport out;
     audio_outport f32<4> display;
@@ -131,6 +132,17 @@ component eb_enhance
     f32 k_lim = 0.0;
     f32 p_sr = 0.0;
     f32 osf = 0.0;
+    f32 kb0 = 1.0;
+    f32 kb1 = 0.0;
+    f32 kb2 = 0.0;
+    f32 ka1 = 0.0;
+    f32 ka2 = 0.0;
+    f32 kc1 = 0.0;
+    f32 kc2 = 0.0;
+    f32 k_mt = 0.0;
+    f32 k_mg = 0.0;
+    f32 mt_to = 1.0;
+    f32 mt_g = 1.0;
     f32 in_env = 0.0;
     f32 in_pk = 0.0;
     i32 in_t = 0;
@@ -148,6 +160,16 @@ component eb_enhance
     i32 dq_count = 0;
     i32 disp_n = 0;
     f32 lm_hold = 0.0;
+    f32<2> kd_s1 = 0.0;
+    f32<2> kd_s2 = 0.0;
+    f32<2> kd_t1 = 0.0;
+    f32<2> kd_t2 = 0.0;
+    f32 kd_ms = 0.0;
+    f32<2> kw_s1 = 0.0;
+    f32<2> kw_s2 = 0.0;
+    f32<2> kw_t1 = 0.0;
+    f32<2> kw_t2 = 0.0;
+    f32 kw_ms = 0.0;
     f32 lm_env = 1.0;
     f32 lm_g = 1.0;
     f32 lm_min = 1.0;
@@ -890,6 +912,16 @@ component eb_enhance
         dq_count = 0;
         disp_n = 0;
         lm_hold = 0.0;
+        kd_s1 = 0.0;
+        kd_s2 = 0.0;
+        kd_t1 = 0.0;
+        kd_t2 = 0.0;
+        kd_ms = 0.0;
+        kw_s1 = 0.0;
+        kw_s2 = 0.0;
+        kw_t1 = 0.0;
+        kw_t2 = 0.0;
+        kw_ms = 0.0;
         lm_env = 1.0;
         lm_g = 1.0;
         lm_min = 1.0;
@@ -1183,6 +1215,7 @@ component eb_enhance
         i32 p_mode = mode;
         bool p_punch = punch;
         bool p_os4 = os4;
+        bool p_match = level_match;
         // A NaN or infinite input sample (from an earlier device) would stick in the filters and silence the device until
         // Bitwig resets it, so it becomes silence instead. A comparison with NaN is false.
         f32 finite_in = 0.0;
@@ -1236,6 +1269,26 @@ component eb_enhance
             k_vu = 1.0 - exp(-1.0 / (0.065 * sr));  // the needles: 99 % in 300 ms
             k_lim = exp(-1.0 / (0.1 * sr));
             hold_n = cast(5.0 * sr, i32);
+            // Match: BS.1770's K-weighting (as EB Visualizer's levels.nitro)
+            k_mt = 1.0 - exp(-1.0 / (1.0 * sr));
+            k_mg = 1.0 - exp(-1.0 / (0.01 * sr));
+            mt_to = 1.0;
+            mt_g = 1.0;
+            f32 ww1 = 3.141592653589793 * 1681.9744509555319 / sr;
+            f32 wk1 = sin(ww1) / cos(ww1);
+            f32 wq1 = 0.7071752369554196;
+            f32 wn1 = 1.0 + wk1 / wq1 + wk1 * wk1;
+            kb0 = (1.584864701130855 + 1.2587209302325581 * wk1 / wq1 + wk1 * wk1) / wn1;
+            kb1 = 2.0 * (wk1 * wk1 - 1.584864701130855) / wn1;
+            kb2 = (1.584864701130855 - 1.2587209302325581 * wk1 / wq1 + wk1 * wk1) / wn1;
+            ka1 = 2.0 * (wk1 * wk1 - 1.0) / wn1;
+            ka2 = (1.0 - wk1 / wq1 + wk1 * wk1) / wn1;
+            f32 ww2 = 3.141592653589793 * 38.13547087613982 / sr;
+            f32 wk2 = sin(ww2) / cos(ww2);
+            f32 wq2 = 0.5003270373253953;
+            f32 wn2 = 1.0 + wk2 / wq2 + wk2 * wk2;
+            kc1 = 2.0 * (wk2 * wk2 - 1.0) / wn2;
+            kc2 = (1.0 - wk2 / wq2 + wk2 * wk2) / wn2;
             ln = cast(bound(floor(0.001 * sr + 0.5), 1.0, 96.0), i32);
             gsum = cast(ln, f64);
             sa1 = t_sa;
@@ -2614,7 +2667,39 @@ component eb_enhance
         f32<> wet = <bound(wd[0], -0.96605087899, 0.96605087899), bound(wd[1], -0.96605087899, 0.96605087899)>;
         f32<> dryd = lm_dry[rp];
         f32 m = sm3 * 0.01;
-        f32<> y = (dryd * (1.0 - m) + wet * m) * out_g;
+        f32<> mixed = dryd * (1.0 - m) + wet * m;
+        // ---- Match: the result at the dry signal's loudness ----
+        if (in_env > 0.0003)
+        {
+            f32<> kd_y = kb0 * dryd + kd_s1;
+            kd_s1 = kb1 * dryd - ka1 * kd_y + kd_s2;
+            kd_s2 = kb2 * dryd - ka2 * kd_y;
+            f32<> kd_z = kd_y + kd_t1;
+            kd_t1 = kd_t2 - 2.0 * kd_y - kc1 * kd_z;
+            kd_t2 = kd_y - kc2 * kd_z;
+            kd_ms = kd_ms + k_mt * (kd_z[0] * kd_z[0] + kd_z[1] * kd_z[1] - kd_ms);
+            f32<> kw_y = kb0 * mixed + kw_s1;
+            kw_s1 = kb1 * mixed - ka1 * kw_y + kw_s2;
+            kw_s2 = kb2 * mixed - ka2 * kw_y;
+            f32<> kw_z = kw_y + kw_t1;
+            kw_t1 = kw_t2 - 2.0 * kw_y - kc1 * kw_z;
+            kw_t2 = kw_y - kc2 * kw_z;
+            kw_ms = kw_ms + k_mt * (kw_z[0] * kw_z[0] + kw_z[1] * kw_z[1] - kw_ms);
+        }
+        if (disp_n == 0)
+        {
+            mt_to = 1.0;
+            if (p_match && kw_ms > kd_ms)
+            {
+                mt_to = sqrt(kd_ms / kw_ms);
+            }
+        }
+        mt_g = mt_g + k_mg * (mt_to - mt_g);
+        if (fabs(mt_to - mt_g) < 0.00001)
+        {
+            mt_g = mt_to;
+        }
+        f32<> y = mixed * (out_g * mt_g);
         out = y;
 
         // ---- display, every 32 samples ----

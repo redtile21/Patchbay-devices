@@ -57,8 +57,8 @@ def to_c(src):
             "static float SRATE;\n" + "\n".join(out) + """
 double run(int n, const float *x, const float *c, float sr, float *y, float *d) {
     SRATE = sr; struct timespec a, b; clock_gettime(CLOCK_MONOTONIC, &a);
-    for (int i = 0; i < n; i++, c += 6) {
-        in = (f2){x[2*i], x[2*i+1]}; amount = c[0]; mix = c[1]; output = c[2]; mode = c[3]; punch = c[4]; os4 = c[5];
+    for (int i = 0; i < n; i++, c += 7) {
+        in = (f2){x[2*i], x[2*i+1]}; amount = c[0]; mix = c[1]; output = c[2]; mode = c[3]; punch = c[4]; os4 = c[5]; level_match = c[6];
         process_(); y[2*i] = out[0]; y[2*i+1] = out[1];
         for (int k = 0; k < 4; k++) { d[8*i+k] = display[k]; d[8*i+4+k] = display2[k]; } }
     clock_gettime(CLOCK_MONOTONIC, &b); return (b.tv_sec - a.tv_sec) + 1e-9 * (b.tv_nsec - a.tv_nsec); }
@@ -69,6 +69,8 @@ TMP = Path(tempfile.mkdtemp())
 
 
 def build(name, src):
+    if "level_match" not in src:        # versions before 1.1
+        src = src.replace("    value_inport bool os4;\n", "    value_inport bool os4;\n    value_inport bool level_match;\n")
     (TMP / f"{name}.nitro").write_text(src)
     (TMP / f"{name}.c").write_text(to_c(src))
     subprocess.run(["clang", "-O2", "-shared", "-fPIC", "-w", "-o", str(TMP / f"{name}.dylib"), str(TMP / f"{name}.c")], check=True)
@@ -77,7 +79,7 @@ def build(name, src):
 count = 0
 
 
-def run(which, x, sr=SR, amount=30., mix=100., output=0., mode=0, punch=0, os4=0):
+def run(which, x, sr=SR, amount=30., mix=100., output=0., mode=0, punch=0, os4=0, match=0):
     """A fresh copy of the device on stereo x; every control is a number or one value per sample. -> audio, displays"""
     global count
     count += 1
@@ -88,7 +90,7 @@ def run(which, x, sr=SR, amount=30., mix=100., output=0., mode=0, punch=0, os4=0
     fp = np.ctypeslib.ndpointer(np.float32, flags="C")
     fn.argtypes = [ctypes.c_int, fp, fp, ctypes.c_float, fp, fp]
     n = len(x)
-    c = np.stack([np.broadcast_to(np.asarray(v, np.float32), n) for v in (amount, mix, output, mode, punch, os4)], 1)
+    c = np.stack([np.broadcast_to(np.asarray(v, np.float32), n) for v in (amount, mix, output, mode, punch, os4, match)], 1)
     y, d = np.zeros((n, 2), np.float32), np.zeros((n, 8), np.float32)
     run.secs = fn(n, np.ascontiguousarray(x, np.float32), np.ascontiguousarray(c, np.float32), sr, y, d)
     lib.unlink()
@@ -230,7 +232,7 @@ def t_clicks():
     for what, kw in (("Mode Smooth to Heavy", dict(mode=step * HEAVY, amount=60)), ("Mode Heavy to Mids", dict(mode=HEAVY + step, amount=60)),
                      ("Amount 20 to 90", dict(amount=20 + 70. * step)), ("Amount automation", dict(amount=sweep)),
                      ("Output -12 dB", dict(output=-12. * step)), ("Mix 0", dict(mix=100. - 100 * step, amount=60)),
-                     ("Punch on", dict(punch=step, amount=60)), ("4x on", dict(os4=step, amount=60)), ("4x off", dict(os4=1 - step, amount=60))):
+                     ("Punch on", dict(punch=step, amount=60)), ("4x on", dict(os4=step, amount=60)), ("4x off", dict(os4=1 - step, amount=60)), ("Match on", dict(match=step, amount=60)), ("Match off", dict(match=1 - step, amount=60))):
         r = {w: click(run(w, x, **kw)[0], at + 100, 100) for w in ("old", "new")}
         print(f"    {what:22s} 0.9 {r['old'][0]:6.1f} ({r['old'][1]:6.1f})   1.0 {r['new'][0]:6.1f} ({r['new'][1]:6.1f})")
         check(what, r["new"][0] < max(-75, r["new"][1] + 6))
@@ -278,6 +280,53 @@ def t_meters():
     gr = (np.floor(d[:, :3] * 256 + 1e-3) / 240 * 12).max(0)
     check("reduction bars and master move", (gr > 0.5).all() and d[-1, 7] > 0.02, f"(L M H {gr.round(1)} dB)")
     check("mode and amount decode", math.floor(d[-1, 4] * 4 + .001) == HEAVY)
+
+
+def lufs(v, sr=SR):
+    """Integrated loudness without gating: BS.1770's K-weighting, worked out on the spectrum."""
+    f = np.fft.rfftfreq(len(v), 1 / sr)
+    s = 1j * np.tan(np.pi * f / sr)
+    k = math.tan(math.pi * 1681.9744509555319 / sr)
+    h = (1.584864701130855 * s * s + 1.2587209302325581 * k / .7071752369554196 * s + k * k) / (s * s + k / .7071752369554196 * s + k * k)
+    k = math.tan(math.pi * 38.13547087613982 / sr)
+    h = h * s * s / (s * s + k / .5003270373253953 * s + k * k)
+    p = np.abs(np.fft.rfft(v, axis=0) * h[:, None]) ** 2
+    return 10 * math.log10(p[1:].sum() * 2 / len(v) ** 2 + 1e-20) - .691
+
+
+def t_match():
+    print("match: the loudness of the result against the dry signal's (LU), 3 s after the start; off it changes nothing")
+    x = music(6)
+    dry = run("new", x, mix=0)[0]
+    worst = 0
+    for mode in range(4):
+        for amount in (30, 100):
+            for mix in (50, 100):
+                off, on = (run("new", x, mode=mode, amount=amount, mix=mix, match=m)[0][3 * SR:] for m in (0, 1))
+                d0, d1 = (lufs(v) - lufs(dry[3 * SR:]) for v in (off, on))
+                want = min(d0, 0)            # it never turns up
+                worst = max(worst, abs(d1 - want))
+                if mix == 100:
+                    print(f"    {modes.MODES[mode]['name']:6s} {amount:3d} %: off {d0:+.1f}, on {d1:+.1f}")
+    check("within 0.5 LU", worst < 0.5, f"(largest {worst:.2f})")
+    for sr in (44100, 192000):
+        v = music(4, sr)
+        d = lufs(run("new", v, sr, amount=100, match=1)[0][2 * sr:], sr) - lufs(run("new", v, sr, mix=0)[0][2 * sr:], sr)
+        check(f"{sr} Hz too", abs(d) < .5, f"({d:+.2f} LU)")
+    a, b = (run("new", x, amount=60, match=m)[0] for m in (0, 1))
+    g = np.array([np.dot(b[i:i + 480, 0], a[i:i + 480, 0]) / np.dot(a[i:i + 480, 0], a[i:i + 480, 0]) for i in range(3 * SR, 6 * SR, 480)])
+    check("it holds still on a beat", db(g.max()) - db(g.min()) < 1.0, f"(moves {db(g.max()) - db(g.min()):.2f} dB)")
+    step = run("new", x, amount=np.where(np.arange(len(x)) < 2 * SR, 0, 100), match=1)[0]
+    d = [lufs(step[int(s * SR):int((s + .5) * SR)]) - lufs(dry[int(s * SR):int((s + .5) * SR)]) for s in (2, 3, 4, 5)]
+    check("settles within 3 s of Amount 0 to 100 %", abs(d[-1]) < .6, "(" + ", ".join(f"{v:+.1f}" for v in d) + " LU after 0, 1, 2, 3 s)")
+    late = run("new", x, amount=100, match=np.arange(len(x)) >= 4 * SR)[0]
+    d = lufs(late[int(4.1 * SR):int(5.1 * SR)]) - lufs(run("new", x, amount=100, match=1)[0][int(4.1 * SR):int(5.1 * SR)])
+    check("right at once when switched on", abs(d) < .05, f"({d:+.3f} LU)")
+    gap = np.concatenate([x[:3 * SR], np.zeros((5 * SR, 2)), x[:SR]])
+    d = lufs(run("new", gap, amount=100, match=1)[0][8 * SR:]) - lufs(run("new", gap, mix=0)[0][8 * SR:])
+    check("still right after 5 s of silence", abs(d) < 1.0, f"({d:+.2f} LU)")
+    top = max(np.abs(run("new", v, amount=100, match=1, mode=m)[0]).max() for v in (sine(45, 12, .4), music(1, peak=4.0), .02 * x) for m in range(4))
+    check("the ceiling still holds", top < CEIL, f"({db(top):.2f} dBFS)")
 
 
 def t_cpu():

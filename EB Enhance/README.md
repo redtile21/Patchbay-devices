@@ -39,6 +39,7 @@ The voicing is 0.9's; saved settings carry over, except Mode (see 1.0.1).
 | Mode | **Smooth** every band compressed, lows lifted and narrowed, mids widened; **Tone** a gain lift per band (mids most) into a soft master compressor; **Heavy** every band driven hard, lower high crossover; **Mids** only the mids, driven, into a limiter. Voiced after the A-D presets of FL Studio's Soundgoodizer. |
 | Punch | For drums (off is for bass and instruments). The compressors attack no faster than 30 ms on the lows, 25 ms on the mids, 15 ms on the highs and 30 ms on the master, so the start of each hit gets through, and the limiter is pushed 30% less. On a drum loop at Amount 100% that keeps 0.5-2 dB more crest (peak over loudness), for about as much loudness. |
 | 4x | 4x oversampling on the saturation instead of 2x. Matters when Amount is pushed in Tone (high notes alias less); the other modes are already clean at 2x. Costs more CPU; the delay is the same. |
+| Match | For comparing: turns the result down to the loudness of the sound coming in (K-weighted, over about a second), so that switching the device off and on compares the sound and not the level. It never turns up, and Output works on top of it. Off by default. |
 
 The display shows input and output meters with their highest peak of the last five seconds, gain reduction per band (L, M, H), how hard the master compressor and limiter work (MSTR) and the mode's name.
 
@@ -63,7 +64,7 @@ from Bitwig at default settings; save a new one when the controls or panel chang
 in -> 3-band Linkwitz-Riley crossover (frequencies per mode; the bands add back up flat)
         low / mid / high: pre gain -> compressor curve -> stereo width -> 2x (or 4x) oversampled saturation -> post gain
    -> sum at 2x -> mix with the dry (LMH mix) -> master compressor -> back to 1x
-   -> lookahead limiter (1 ms, holds sample peaks at -0.5 dBFS, no clipping) -> Mix with the dry signal -> Output -> out
+   -> lookahead limiter (1 ms, holds sample peaks at -0.5 dBFS, no clipping) -> Mix with the dry signal -> Match -> Output -> out
 ```
 
 The limiter looks at samples, not at the peaks between them: at Amount 100 % true peaks reached +0.3 to +1.5 dBTP in tests,
