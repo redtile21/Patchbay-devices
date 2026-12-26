@@ -64,27 +64,33 @@ Install the mod `eb-strip-console-1.0.4.zip` from
 [patchbay-mods/channel-strip/releases](https://github.com/redtile21/patchbay-mods/tree/main/channel-strip/releases)
 with **Mods → Add Mod…**.
 
-**Presets** (Default, Vocal, Drum Bus, Bass, Acoustic, Mix Bus, Master) aren't handled by the Launcher: copy
-[EB BlackStrip/Presets/EB BlackStrip](EB%20BlackStrip/Presets/EB%20BlackStrip) (also in the ZIP) into your Bitwig
-library's presets folder (`~/Documents/Bitwig Studio/Library/Presets/` by default). The same goes for EB Enhance's
-presets (Init, Drum Bus, Vocal Lift, Bass Fatten, Pad Widen, Mix Glue, Loud & Proud): copy
-[EB Enhance/presets](EB%20Enhance/presets)' `.bwpreset` files (also in its ZIP) into a `Presets/EB Enhance` folder there.
+### After installing
 
-**EB BlackStrip Lite**'s presets (Default, Vocal, Drums, Bass, Leads, Pads, Guitar, Bus): copy
-[EB BlackStrip Lite/presets](EB%20BlackStrip%20Lite/presets)' `.bwpreset` files (also in its ZIP) into a
-`Presets/EB BlackStrip Lite` folder. Its F1 help is `EB BlackStrip Lite.help.properties`, with the mod named below.
+The devices work as they are. These steps add their presets, wavetables and help; the Launcher doesn't do them. Your
+**Bitwig library** is `~/Documents/Bitwig Studio/Library` unless you moved it (**Settings > Locations** in Bitwig).
 
-**EB WaveFilter** needs its presets for its own wavetables: copy [EB WaveFilter/presets](EB%20WaveFilter/presets)'
-`.bwpreset` files (also in its ZIP) into a `Presets/EB WaveFilter` folder, then load **Init** on the device and choose
-**Save as Default Preset** from the device header's right-click menu, so a new EB WaveFilter opens on the
-lowpass-bandpass-highpass table. Its F1 help needs SenPi's **Devices: Framework Device Help** mod and
-`EB WaveFilter.help.properties` next to the device (in the ZIP's `Devices` folder; with the Launcher, copy it from
-[Bitwig-6.1.10](Bitwig-6.1.10) into the same folder as the device).
+1. **Presets.** Copy the folders inside the `Presets` folder of a device's ZIP into the `Presets` folder of your Bitwig
+   library. They then show up in the browser with the device. Without the ZIP: the same `.bwpreset` files are in the
+   folders below; put them in a folder with the device's name.
 
-**EB TableShaper** works the same way: copy [EB TableShaper/presets](EB%20TableShaper/presets)' `.bwpreset` files
-(also in its ZIP) into a `Presets/EB TableShaper` folder, then load **Init** and choose **Save as Default Preset**, so
-a new EB TableShaper opens on its clean-to-fold table instead of Bitwig's *Standard Four*. Its F1 help is
-`EB TableShaper.help.properties`, with the same mod.
+   | Device | Presets |
+   |---|---|
+   | EB BlackStrip | [Default, Vocal, Drum Bus, Bass, Acoustic, Mix Bus, Master](EB%20BlackStrip/Presets/EB%20BlackStrip) |
+   | EB BlackStrip Lite | [Default, Vocal, Drums, Bass, Leads, Pads, Guitar, Bus](EB%20BlackStrip%20Lite/presets) |
+   | EB Enhance | [Init, Drum Bus, Vocal Lift, Bass Fatten, Pad Widen, Mix Glue, Loud & Proud](EB%20Enhance/presets) |
+   | EB WaveFilter | [Init and four more, with their wavetables](EB%20WaveFilter/presets) |
+   | EB TableShaper | [Init and eight more, with their wavetables](EB%20TableShaper/presets) |
+
+2. **EB WaveFilter and EB TableShaper: make Init the default.** A device can't bring its own wavetable, so a new one opens
+   on a table of Bitwig's. Once for each: add the device, load its **Init** preset, right-click the device's header and
+   choose **Save as Default Preset**. This replaces a default you saved yourself, so skip it if you have one you like.
+3. **F1 help.** For EB BlackStrip, its units and EB Visualizer it comes with the mod **Devices: EB Strip Console**. The
+   other devices need SenPi's mod **Devices: Framework Device Help** (`fchorney/sp-bitwig-mods`) and their
+   `<Device>.help.properties` file in the same folder as the device. The ZIPs have it there; with the Launcher, copy it from
+   [Bitwig-6.1.10](Bitwig-6.1.10).
+4. **Restart Bitwig.**
+
+To check: the device's presets are in the browser, and F1 with the device selected describes its controls.
 
 **The Grid modules** (EB WaveFilter Grid, EB TableShaper Grid) install the same way and show up in the Grid's module
 browser as **EB WaveFilter** and **EB TableShaper**. They run once for the whole Grid: use them in an FX Grid, or a
