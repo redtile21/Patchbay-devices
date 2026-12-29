@@ -6,7 +6,10 @@ native (Nitro) Audio FX device, loaded with Patchbay's **Nitro Devices** framewo
 
 ![EB BlackStrip Lite](images/panel.png)
 
-Version 0.1.0, built for Bitwig Studio 6.1.10 and tested on macOS (not yet on Windows).
+Version 0.1.1, built for Bitwig Studio 6.1.10 and tested on macOS (not yet on Windows).
+
+**New in 0.1.1:** brighter highs at 44.1 kHz with the clipper or a character on (they lost 1.8 dB at 18 kHz, now 0.8 dB, as at 48 kHz).
+At other sample rates it sounds the same.
 
 **Lite or [EB BlackStrip](../EB%20BlackStrip/README.md)?** Lite has a fixed set of sections and costs much less CPU. EB
 BlackStrip has slots you fill with the EB units, more modes, A/B, one-click gain match and an expanded view.
@@ -14,7 +17,7 @@ BlackStrip has slots you fill with the EB units, more modes, A/B, one-click gain
 ## Installing
 
 1. **The device:** install it from Patchbay Launcher, or unpack
-   [EB-BlackStrip-Lite-0.1.0.zip](../releases/EB-BlackStrip-Lite-0.1.0.zip) somewhere permanent and add its `Devices` folder in
+   [EB-BlackStrip-Lite-0.1.1.zip](../releases/EB-BlackStrip-Lite-0.1.1.zip) somewhere permanent and add its `Devices` folder in
    Patchbay under **Tools > Device Folders**, with the framework **Nitro Devices** ticked. Restart Bitwig.
 2. **The presets:** copy the ZIP's `Presets/EB BlackStrip Lite` folder (the same `.bwpreset` files are in
    [presets](presets)) into your Bitwig library's `Presets` folder (**Settings > Locations** in Bitwig shows where the

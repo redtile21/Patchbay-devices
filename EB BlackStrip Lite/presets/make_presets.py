@@ -1,6 +1,6 @@
 """Build the EB BlackStrip Lite factory presets from templates/Init.bwpreset (how: common/presets.py).
 
-Every run checks that Init still matches the built device: save a new one whenever its controls or panel change.
+Every run brings Init up to the built device and checks it.
 
     python3 make_presets.py [OUT_DIR]     # default: this folder; needs the blueprint's bwmodule-parser and a build
 """
@@ -12,7 +12,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "source"), str(HERE.parents[1] / "common")]
-from presets import build, decode, fields, meta_of, states, values_of, write  # noqa: E402
+from presets import build, decode, fields, meta_of, refresh, states, values_of, write  # noqa: E402
 from spec import SPEC  # noqa: E402
 
 DEVICE = HERE.parent / "build/EB BlackStrip Lite.bwdevice"
@@ -70,7 +70,7 @@ def check_template(doc):
 def main(out_dir=HERE):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    template = decode(HERE / "templates/Init.bwpreset")
+    template = refresh(decode(HERE / "templates/Init.bwpreset"), DEVICE)
     check_template(template)
     for name, recipe in PRESETS.items():
         doc = build(template, name, recipe, stored, CHOICES)

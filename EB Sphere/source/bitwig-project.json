@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "projectId": "elodea-blackstar.sphere",
+  "name": "EB Sphere",
+  "surface": "device",
+  "target": {
+    "bitwigVersion": "6.1.10",
+    "platform": "macos-arm64"
+  },
+  "identity": {
+    "uuid": "143a8df4-1335-4db8-aac8-3bc893641966",
+    "creator": "Elodea Blackstar",
+    "category": "Audio FX"
+  },
+  "presentation": {
+    "type": "audio-fx",
+    "description": "Places a sound around you: left/right, front/back, up/down and near/far, on headphones or speakers."
+  },
+  "sources": {
+    "nitro": [
+      "sphere.nitro",
+      "view.nitro"
+    ],
+    "sksl": [
+      "panel.sksl"
+    ]
+  },
+  "adapter": {
+    "type": "external-builder",
+    "argv": [
+      "python",
+      "{workspace}/build.py",
+      "--out",
+      "{output}"
+    ]
+  },
+  "output": {
+    "path": "build/macos-6.1.10/EB Sphere.bwdevice",
+    "libraryPath": "EB Sphere.bwdevice"
+  },
+  "preflight": {
+    "profile": "source-document",
+    "recallSafety": {
+      "canary": "magic",
+      "arrays": [
+        "ring"
+      ]
+    }
+  }
+}

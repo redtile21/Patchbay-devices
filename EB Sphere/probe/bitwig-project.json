@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "projectId": "elodea-blackstar.sphere-drag-probe",
+  "name": "EB Sphere Drag Probe",
+  "surface": "device",
+  "target": {
+    "bitwigVersion": "6.1.10",
+    "platform": "macos-arm64"
+  },
+  "identity": {
+    "uuid": "eb995bb9-0373-4750-9e78-2a3135a55246",
+    "creator": "Elodea Blackstar",
+    "category": "Audio FX"
+  },
+  "presentation": {
+    "type": "audio-fx",
+    "description": "Test device, not for release: can one handle drag two parameters inside a Patchbay device?"
+  },
+  "sources": {
+    "nitro": [
+      "probe.nitro"
+    ],
+    "sksl": [
+      "panel.sksl"
+    ]
+  },
+  "adapter": {
+    "type": "external-builder",
+    "argv": [
+      "python",
+      "{workspace}/build.py",
+      "--out",
+      "{output}"
+    ]
+  },
+  "output": {
+    "path": "build/macos-6.1.10/EB Sphere Drag Probe.bwdevice",
+    "libraryPath": "EB Sphere Drag Probe.bwdevice"
+  },
+  "preflight": {
+    "profile": "source-document"
+  }
+}

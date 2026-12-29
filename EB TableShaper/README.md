@@ -6,8 +6,10 @@ saturation into wavefolding, a tube's lopsided warmth, fuzz, rectified octaves, 
 other table (a factory one, a `.wt`, a WigTable table) and the device shapes with it. Second-order anti-aliasing on
 top of 2x, 4x or 8x oversampling keeps even hard folds clean.
 
-Version 0.1.1, built for Bitwig Studio 6.1.10 and tested on macOS (not yet on Windows).
+Version 0.1.2, built for Bitwig Studio 6.1.10 and tested on macOS (not yet on Windows).
 See [DESIGN.md](DESIGN.md).
+
+**New in 0.1.2:** less CPU, same sound. Your presets and projects keep working and need no changes.
 
 **New in 0.1.1:** loading a table while playing no longer makes a loud burst; the dB knobs show their values below 0 dB
 (they showed NaN); no zipper noise when Mix or Output are automated; Auto Gain is steadier, and a broken input sample
@@ -35,7 +37,7 @@ no longer upsets it. Your presets and projects keep working and need no changes.
 
 | Control | What it does |
 | --- | --- |
-| Wavetable | The table the curves come from, in Bitwig's 3D view. Click its name to browse, or **drop a `.wt` file on the view** (dropped anywhere else on the device, Bitwig makes a new Polymer from it). |
+| Wavetable | The table the curves come from, in Bitwig's 3D view. Click its name to browse, or **drop a `.wt` file on the view** (dropped anywhere else on the device, Bitwig makes a new Polymer from it). FLAC wavetables load too with the [WigTable](https://github.com/redtile21/patchbay-mods/tree/main/wigtable) mod (0.6.1 or later) installed: drop the `.flac` on the view. Projects and presets that use one need the mod as well. |
 | Position | Which frame of the table is the curve, 0-100 %. The control to automate or modulate. |
 | Drive | Gain into the curve, −24 to +24 dB (0 dB at the centre): down keeps the signal in the curve's gentle middle, up pushes it to the ends. |
 | Bias | Shifts the signal along the curve: asymmetry, even harmonics. The offset it makes is removed. |

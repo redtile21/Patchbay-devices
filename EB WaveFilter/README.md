@@ -6,8 +6,8 @@ response, and **Position** morphs from frame to frame. Its factory table morphs 
 other table (a factory one, a `.wt`, a WigTable table, or a Serum or Vital WAV) and the filter takes its shape.
 Native (Nitro) Audio FX device, loaded with Patchbay's **Nitro Devices** framework.
 
-Version 0.9.2, built for Bitwig Studio 6.1.10 and tested on macOS. Install it with Patchbay Launcher from
-`redtile21/Patchbay-devices`, or by hand from [EB-WaveFilter-0.9.2.zip](../releases/EB-WaveFilter-0.9.2.zip) (see the
+Version 0.9.3, built for Bitwig Studio 6.1.10 and tested on macOS. Install it with Patchbay Launcher from
+`redtile21/Patchbay-devices`, or by hand from [EB-WaveFilter-0.9.3.zip](../releases/EB-WaveFilter-0.9.3.zip) (see the
 [repository README](../README.md#installing)).
 
 ## Installing
@@ -29,6 +29,8 @@ Version 0.9.2, built for Bitwig Studio 6.1.10 and tested on macOS. Install it wi
    [Bitwig-6.1.10](../Bitwig-6.1.10) next to it yourself. Without the mod or the file the device works the same; F1
    shows only the controls' names.
 
+**New in 0.9.3:** less CPU, most while Position moves; same sound. Your presets and projects keep working and need no changes.
+
 **New in 0.9.2:** loading a table while playing no longer clicks, and with Auto Gain on the level no longer jumps; the
 Output knob shows its value below 0 dB (it showed NaN); Auto Gain is steadier, and a broken input sample no longer
 upsets it. Your presets and projects keep working and need no changes.
@@ -42,7 +44,7 @@ old display back.
 
 | Control | What it does |
 | --- | --- |
-| Wavetable | The table the filter is drawn from, in Bitwig's 3D view. Click its name to browse. Each frame is read as its harmonics: a sawtooth frame passes everything flat, a saw through a lowpass gives a lowpass. |
+| Wavetable | The table the filter is drawn from, in Bitwig's 3D view. Click its name to browse. FLAC wavetables load too with the [WigTable](https://github.com/redtile21/patchbay-mods/tree/main/wigtable) mod (0.6.1 or later) installed: drop the `.flac` on the view. Projects and presets that use one need the mod as well. Each frame is read as its harmonics: a sawtooth frame passes everything flat, a saw through a lowpass gives a lowpass. |
 | Position | Where in the table the filter takes its shape, 0-100 %. The control to automate or modulate. |
 | Cutoff | Moves the whole curve, 20 Hz to 20 kHz: the corner (or centre) of the factory tables. Exactly, where the table's 20th harmonic sits. In 96 kHz projects it goes no lower than about 26 Hz, in 192 kHz ones about 53 Hz. |
 | Resonance | Sharpens the curve: peaks rise (up to +24 dB) and dips sink, over about 1.5 octaves. |

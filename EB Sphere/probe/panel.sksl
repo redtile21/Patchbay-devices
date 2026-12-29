@@ -1,0 +1,20 @@
+// EB Sphere drag probe. audioLow: x, y, z (-1..1) as the DSP receives them, and 1 while the DSP runs.
+// The square windows show x and y, the narrow one z. Each axis covers -1.1..1.1, as the native displays do.
+uniform float4 audioLow;
+
+half4 main(float2 fragCoord) {
+    float2 u = fragCoord / iResolution.xy;
+    float2 p = float2(u.x * 2.2 - 1.1, 1.1 - u.y * 2.2);
+    float strip = iResolution.x < iResolution.y * .5 ? 1. : 0.;
+    float px = 2.2 / iResolution.y;
+    float2 aspect = float2(iResolution.x / iResolution.y, 1.);
+    float3 c = float3(.075, .070, .064);
+    float2 g = abs(fract(p * 2. + .5) - .5) * .5;
+    if (g.y < px * .6 || (strip < .5 && g.x < px * .6)) c = float3(.16, .15, .135);
+    if (abs(p.y) < px || (strip < .5 && abs(p.x) < px)) c = float3(.30, .28, .25);
+    float2 at = strip > .5 ? float2(0., audioLow.z) : audioLow.xy;
+    float d = length((p - at) * aspect);
+    float glow = exp(-d * d * 60.);
+    c = mix(c, float3(.96, .50, .14), glow * audioLow.w);
+    return half4(half3(c), 1.);
+}

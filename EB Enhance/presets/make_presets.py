@@ -12,8 +12,8 @@ sys.path.insert(0, str(HERE.parents[1] / "common"))
 import presets  # noqa: E402
 
 MODES = ("Smooth", "Tone", "Heavy", "Mids")
-RENAMED = {"MODE": "MODE_STEP"}      # 1.0.1: templates/Init was saved from 1.0.0, whose Mode could not open 0.9 projects
-REVISION = 17
+RENAMED = {"MODE": "MODE_STEP"}      # the recipes' name for it; 1.0.1 renamed it, because 1.0.0's could not open 0.9 projects
+DEVICE = HERE.parent / "build/EB Enhance.bwdevice"
 
 # name -> values; anything left out stays at its default (Amount 30, Mix 100, Output 0, Smooth, Punch and 4x off)
 PRESETS = {
@@ -29,13 +29,9 @@ PRESETS = {
 def main(out_dir=HERE):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    template = presets.decode(HERE / "templates/Init.bwpreset")
-    for name, values in {"Init": {}, **PRESETS}.items():
-        doc = presets.build(template, name, values, choices={"MODE": MODES})
-        presets.meta_of(doc)["revision#13648"]["value"] = REVISION
-        for f in presets.states(doc):
-            ident = f["identifier#697"]
-            ident["value"] = RENAMED.get(ident["value"], ident["value"])
+    template = presets.refresh(presets.decode(HERE / "templates/Init.bwpreset"), DEVICE, gone=("MODE",))
+    for name, values in {"Init": {"AMOUNT": 30}, **PRESETS}.items():
+        doc = presets.build(template, name, {RENAMED.get(k, k): v for k, v in values.items()}, choices={"MODE_STEP": MODES})
         presets.write(doc, out / f"{name}.bwpreset")
         print("built", name)
 

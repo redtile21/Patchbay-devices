@@ -22,7 +22,7 @@ def stored(ident, value):
 
 
 def main(out_dir=HERE):
-    presets.table_presets(PRESETS, HERE, out_dir, stored, {"QUALITY": QUALITY})
+    presets.table_presets(PRESETS, HERE, out_dir, stored, {"QUALITY": QUALITY}, HERE.parent / "build/EB TableShaper.bwdevice")
 
 
 if __name__ == "__main__":

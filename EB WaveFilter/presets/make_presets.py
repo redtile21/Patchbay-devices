@@ -35,7 +35,7 @@ def stored(ident, value):
 
 
 def main(out_dir=HERE):
-    presets.table_presets(PRESETS, HERE, out_dir, stored, {"PHASE": PHASES})
+    presets.table_presets(PRESETS, HERE, out_dir, stored, {"PHASE": PHASES}, HERE.parent / "build/EB WaveFilter.bwdevice")
 
 
 if __name__ == "__main__":
