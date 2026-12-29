@@ -232,7 +232,14 @@ component eb_wavefilter
     mono i32 dsil = 1;
     f32[30] dcode;
     i32 dband = 0;
+    f32[8] dval;          // the display's values, worked out one band every 16 samples (all 30: 100 times a second at 48 kHz)
+    i32 dtick = 0;
     f32 srinit = 0.0;
+    f32 fsa = 0.0;        // the smoothers' rates, set at init and when the sample rate changes
+    f32 agc = 0.0;
+    f32 agstep = 0.0;
+    f32 fq = 1.0;         // exp(lgf), kept while Cutoff rests
+    f32 fqof = -1.0;
     i32 ini = 0;
     i32 magic = 0;
 
@@ -2392,6 +2399,18 @@ component eb_wavefilter
         {
             magic = 714;
             srinit = sr;
+            fsa = 1.0 - exp(-1.0 / (0.004 * sr));
+            agc = 1.0 - exp(-1.0 / (0.3 * sr));
+            agstep = 1.0 / (0.03 * sr);
+            fqof = -1.0;
+            i32 dj = 0;
+            while (dj < 8)
+            {
+                dval[dj] = 0.0;
+                dj = dj + 1;
+            }
+            dband = 0;
+            dtick = 0;
             ini = 1;
             i32 j = 0;
             if (shared != 714)
@@ -2722,11 +2741,14 @@ component eb_wavefilter
             f32 lf = lfin;
             // three 4 ms one-poles (rev 12; was one of 3 ms): on automation in 512-sample steps the single pole's
             // kinks left a zipper 12 dB above a smooth sweep; three of 4 ms leave 0.8 dB and follow to about 20 Hz
-            f32 fsa = 1.0 - exp(-1.0 / (0.004 * sr));
             lga = lga + fsa * (lf - lga);
             lgb = lgb + fsa * (lga - lgb);
             lgf = lgf + fsa * (lgb - lgf);
-            f32 fq = exp(lgf);
+            if (lgf != fqof)
+            {
+                fqof = lgf;
+                fq = exp(lgf);
+            }
 
             // ---- the parameters wanted
             f32 wpos = bound(position, 0.0, 1.0);
@@ -3030,7 +3052,6 @@ component eb_wavefilter
 
             // ---- level: auto gain (RMS match over 0.3 s, at most +24 dB), safety (Mix and Output are in mix.nitro)
             // The followers run whether it is on or not (stopped, they came back with an old level), and the button glides
-            f32 agc = 1.0 - exp(-1.0 / (0.3 * sr));
             pin = pin + agc * (0.5 * (dryl * dryl + dryr * dryr) - pin);
             pout = pout + agc * (0.5 * (wl * wl + wr * wr) - pout);
             // a new table: the output's level goes to what the new curve makes of the recent input, with the crossfade (the
@@ -3063,7 +3084,6 @@ component eb_wavefilter
                 agshift = agshift - ags;
                 agn = agn - 1.0;
             }
-            f32 agstep = 1.0 / (0.03 * sr);
             if (autogain)
             {
                 agon = fmin(1.0, agon + agstep);
@@ -3113,24 +3133,29 @@ component eb_wavefilter
             }
             out = <fbl + pg * (wl - fbl), fbr + pg * (wr - fbr)>;
 
-            // ---- display: one band a sample
-            dcode[dband] = floor(bound((24.0 - dbat(fb[dband] / fq)) * 0.5, 0.0, 63.0) + 0.5);
-            dband = dband + 1;
-            if (dband >= 30)
+            // ---- display: one band every 16 samples
+            dtick = dtick - 1;
+            if (dtick <= 0)
             {
-                dband = 0;
+                dtick = 16;
+                dcode[dband] = floor(bound((24.0 - dbat(fb[dband] / fq)) * 0.5, 0.0, 63.0) + 0.5);
+                dband = dband + 1;
+                if (dband >= 30)
+                {
+                    dband = 0;
+                }
+                f32 fi2 = floor(bound(lgf / 6.907755278982137 * 2047.0, 0.0, 2047.0) + 0.5);
+                dval[0] = ((fi2 * 64.0 + dcode[0]) * 64.0 + dcode[1]) / 16777216.0;
+                dval[1] = (((dcode[2] * 64.0 + dcode[3]) * 64.0 + dcode[4]) * 64.0 + dcode[5]) / 16777216.0;
+                dval[2] = (((dcode[6] * 64.0 + dcode[7]) * 64.0 + dcode[8]) * 64.0 + dcode[9]) / 16777216.0;
+                dval[3] = (((dcode[10] * 64.0 + dcode[11]) * 64.0 + dcode[12]) * 64.0 + dcode[13]) / 16777216.0;
+                dval[4] = (((dcode[14] * 64.0 + dcode[15]) * 64.0 + dcode[16]) * 64.0 + dcode[17]) / 16777216.0;
+                dval[5] = (((dcode[18] * 64.0 + dcode[19]) * 64.0 + dcode[20]) * 64.0 + dcode[21]) / 16777216.0;
+                dval[6] = (((dcode[22] * 64.0 + dcode[23]) * 64.0 + dcode[24]) * 64.0 + dcode[25]) / 16777216.0;
+                dval[7] = (((dcode[26] * 64.0 + dcode[27]) * 64.0 + dcode[28]) * 64.0 + dcode[29]) / 16777216.0;
             }
-            f32 fi2 = floor(bound(lgf / 6.907755278982137 * 2047.0, 0.0, 2047.0) + 0.5);
-            f32 c0 = ((fi2 * 64.0 + dcode[0]) * 64.0 + dcode[1]) / 16777216.0;
-            f32 c1 = (((dcode[2] * 64.0 + dcode[3]) * 64.0 + dcode[4]) * 64.0 + dcode[5]) / 16777216.0;
-            f32 c2 = (((dcode[6] * 64.0 + dcode[7]) * 64.0 + dcode[8]) * 64.0 + dcode[9]) / 16777216.0;
-            f32 c3 = (((dcode[10] * 64.0 + dcode[11]) * 64.0 + dcode[12]) * 64.0 + dcode[13]) / 16777216.0;
-            f32 c4 = (((dcode[14] * 64.0 + dcode[15]) * 64.0 + dcode[16]) * 64.0 + dcode[17]) / 16777216.0;
-            f32 c5 = (((dcode[18] * 64.0 + dcode[19]) * 64.0 + dcode[20]) * 64.0 + dcode[21]) / 16777216.0;
-            f32 c6 = (((dcode[22] * 64.0 + dcode[23]) * 64.0 + dcode[24]) * 64.0 + dcode[25]) / 16777216.0;
-            f32 c7 = (((dcode[26] * 64.0 + dcode[27]) * 64.0 + dcode[28]) * 64.0 + dcode[29]) / 16777216.0;
-            display = <c0, c1, c2, c3>;
-            display2 = <c4, c5, c6, c7>;
+            display = <dval[0], dval[1], dval[2], dval[3]>;
+            display2 = <dval[4], dval[5], dval[6], dval[7]>;
         }
     }
 }

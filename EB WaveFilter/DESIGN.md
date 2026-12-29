@@ -977,3 +977,11 @@ variants (not shipped) both engines get the click fix and Mono the level fix; Po
 shared bank, not a job per voice), so there Auto Gain still takes up to 0.7 s after a load.
 
 Released as 0.9.2 (revs 13-15), Grid module 0.1.1 (rev 4), 2026-12-21.
+
+## Rev 17: constants once, display every 16 samples (2026-12-29)
+
+No change to the sound: bit for bit the same as rev 16 at 44.1, 48 and 96 kHz, standing still and with Cutoff, Position, Mix, Output
+and Auto Gain moving (C build). The smoothers' rates are worked out at init and when the sample rate changes; the exponentials of
+Cutoff and Output only while those move. The response display works out one of its 30 bands every 16 samples instead of every sample,
+so a whole new curve takes 10 ms at 48 kHz (was under 1). C build: 89 ns a sample became 81 standing still, 154 became 148 with
+Cutoff moving. Grid module rev 5: the same Nitro.
