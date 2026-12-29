@@ -2,7 +2,7 @@
 
 Chain: 3-band Linkwitz-Riley crossover -> per band: pre gain, compressor (the curve), width, 2x or 4x oversampled
 saturation, post gain -> sum at 2x -> LMH mix with the dry -> master compressor -> back to 1x -> lookahead limiter
--> Mix with the equally delayed dry -> Output.
+-> Mix with the equally delayed dry -> Match (turned down to the dry signal's loudness, when on) -> Output.
 
 Everything that depends only on the controls is worked out when a control moves, not on every sample. Amount, Mix,
 Output and Punch are smoothed, a new mode's settings are reached in a glide, and 4x fades in and out.
@@ -12,10 +12,10 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(HERE.parents[1] / "common")]
 import halfband as hb  # noqa: E402
 from modes import (MODES, CEIL_DB, SAT_BASE, AMOUNT_FULL, DRIVE_MAX, LIM_DB, LIM_LA, LIM_REL, LIM_DELAY, PUNCH_ATT,  # noqa: E402
-                   PUNCH_LIM, SMOOTH, GLIDE, OS_FADE, LATENCY)
+                   PUNCH_LIM, SMOOTH, GLIDE, OS_FADE, LATENCY, MATCH_TIME, MATCH_GLIDE)
 
 I = "        "
 J = I + "    "
@@ -62,6 +62,37 @@ def svf(n, x, c):
 
 def hp(n, x):
     return f"({x} - {f(K)} * {n}_b - {n}_l)"
+
+
+def matching():
+    """Match's gain mt_g: the dry signal's loudness over the result's, both K-weighted, so bypassing compares the sound
+    and not the level. It only turns down (the ceiling stays one), is measured before Output so that Output still works,
+    and holds in silence. The loudness is followed with Match off too, so it is right the moment it goes on."""
+    c = f"{I}// ---- Match: the result at the dry signal's loudness ----\n{I}if (in_env > 0.0003)\n{I}{{\n"
+    for n, x in (("kd", "dryd"), ("kw", "mixed")):
+        c += f"""{J}f32<> {n}_y = kb0 * {x} + {n}_s1;
+{J}{n}_s1 = kb1 * {x} - ka1 * {n}_y + {n}_s2;
+{J}{n}_s2 = kb2 * {x} - ka2 * {n}_y;
+{J}f32<> {n}_z = {n}_y + {n}_t1;
+{J}{n}_t1 = {n}_t2 - 2.0 * {n}_y - kc1 * {n}_z;
+{J}{n}_t2 = {n}_y - kc2 * {n}_z;
+{J}{n}_ms = {n}_ms + k_mt * ({n}_z[0] * {n}_z[0] + {n}_z[1] * {n}_z[1] - {n}_ms);
+"""
+    return c + f"""{I}}}
+{I}if (disp_n == 0)
+{I}{{
+{J}mt_to = 1.0;
+{J}if (p_match && kw_ms > kd_ms)
+{J}{{
+{J}    mt_to = sqrt(kd_ms / kw_ms);
+{J}}}
+{I}}}
+{I}mt_g = mt_g + k_mg * (mt_to - mt_g);
+{I}if (fabs(mt_to - mt_g) < 0.00001)
+{I}{{
+{J}mt_g = mt_to;
+{I}}}
+"""
 
 
 def settings():
@@ -213,7 +244,9 @@ def main():
         for i in (1, 2, 3):
             var("f32", f"{n}{i}", "0.0", keep=True)
     for n, v in (("lmh", 1.0), ("clip_g", 1.0), ("out_g", 1.0), ("c_a", -1000.0), ("c_p", -1000.0), ("c_o", -1000.0),
-                 ("ksm", 0.0), ("k_env", 0.0), ("k_vu", 0.0), ("k_lim", 0.0), ("p_sr", 0.0), ("osf", 0.0)):
+                 ("ksm", 0.0), ("k_env", 0.0), ("k_vu", 0.0), ("k_lim", 0.0), ("p_sr", 0.0), ("osf", 0.0),
+                 ("kb0", 1.0), ("kb1", 0.0), ("kb2", 0.0), ("ka1", 0.0), ("ka2", 0.0), ("kc1", 0.0), ("kc2", 0.0), ("k_mt", 0.0), ("k_mg", 0.0),
+                 ("mt_to", 1.0), ("mt_g", 1.0)):
         var("f32", n, f(v), keep=True)
     for n in ("in", "ou"):
         var("f32", f"{n}_env", "0.0")
@@ -225,6 +258,10 @@ def main():
     for n in ("wp", "dq_head", "dq_count", "disp_n"):
         var("i32", n, "0")
     var("f32", "lm_hold", "0.0")
+    for n in ("kd", "kw"):          # Match: the loudness filters and mean squares of the dry signal and the result
+        for i in ("s1", "s2", "t1", "t2"):
+            var("f32<2>", f"{n}_{i}", "0.0")
+        var("f32", f"{n}_ms", "0.0")
     var("f32", "lm_env", "1.0")
     var("f32", "lm_g", "1.0")
     var("f32", "lm_min", "1.0")
@@ -257,6 +294,7 @@ def main():
 {I}i32 p_mode = mode;
 {I}bool p_punch = punch;
 {I}bool p_os4 = os4;
+{I}bool p_match = level_match;
 {I}// A NaN or infinite input sample (from an earlier device) would stick in the filters and silence the device until
 {I}// Bitwig resets it, so it becomes silence instead. A comparison with NaN is false.
 {I}f32 finite_in = 0.0;
@@ -310,6 +348,26 @@ def main():
 {J}k_vu = 1.0 - exp(-1.0 / (0.065 * sr));  // the needles: 99 % in 300 ms
 {J}k_lim = exp(-1.0 / ({f(LIM_REL * 0.001)} * sr));
 {J}hold_n = cast(5.0 * sr, i32);
+{J}// Match: BS.1770's K-weighting (as EB Visualizer's levels.nitro)
+{J}k_mt = 1.0 - exp(-1.0 / ({f(MATCH_TIME)} * sr));
+{J}k_mg = 1.0 - exp(-1.0 / ({f(MATCH_GLIDE / 3)} * sr));
+{J}mt_to = 1.0;
+{J}mt_g = 1.0;
+{J}f32 ww1 = 3.141592653589793 * 1681.9744509555319 / sr;
+{J}f32 wk1 = sin(ww1) / cos(ww1);
+{J}f32 wq1 = 0.7071752369554196;
+{J}f32 wn1 = 1.0 + wk1 / wq1 + wk1 * wk1;
+{J}kb0 = (1.584864701130855 + 1.2587209302325581 * wk1 / wq1 + wk1 * wk1) / wn1;
+{J}kb1 = 2.0 * (wk1 * wk1 - 1.584864701130855) / wn1;
+{J}kb2 = (1.584864701130855 - 1.2587209302325581 * wk1 / wq1 + wk1 * wk1) / wn1;
+{J}ka1 = 2.0 * (wk1 * wk1 - 1.0) / wn1;
+{J}ka2 = (1.0 - wk1 / wq1 + wk1 * wk1) / wn1;
+{J}f32 ww2 = 3.141592653589793 * 38.13547087613982 / sr;
+{J}f32 wk2 = sin(ww2) / cos(ww2);
+{J}f32 wq2 = 0.5003270373253953;
+{J}f32 wn2 = 1.0 + wk2 / wq2 + wk2 * wk2;
+{J}kc1 = 2.0 * (wk2 * wk2 - 1.0) / wn2;
+{J}kc2 = (1.0 - wk2 / wq2 + wk2 * wk2) / wn2;
 {J}ln = cast(bound(floor({f(LIM_LA * 0.001)} * sr + 0.5), 1.0, {f(LIM_DELAY)}), i32);
 {J}gsum = cast(ln, f64);
 {"".join(f"{J}{n}{i} = t_{n};{chr(10)}" for n, _, _, _ in SMOOTHED for i in (1, 2, 3))}{J}osf = 0.0;
@@ -470,7 +528,8 @@ def main():
 {I}f32<> wet = <bound(wd[0], {f(-10 ** (CEIL_DB / 20))}, {f(10 ** (CEIL_DB / 20))}), bound(wd[1], {f(-10 ** (CEIL_DB / 20))}, {f(10 ** (CEIL_DB / 20))})>;
 {I}f32<> dryd = lm_dry[rp];
 {I}f32 m = sm3 * 0.01;
-{I}f32<> y = (dryd * (1.0 - m) + wet * m) * out_g;
+{I}f32<> mixed = dryd * (1.0 - m) + wet * m;
+{matching()}{I}f32<> y = mixed * (out_g * mt_g);
 {I}out = y;
 
 {I}// ---- display, every {DISP} samples ----
@@ -515,6 +574,7 @@ component eb_enhance
     value_inport i32 mode;
     value_inport bool punch;
     value_inport bool os4;
+    value_inport bool level_match;
 
     audio_outport out;
     audio_outport f32<4> display;

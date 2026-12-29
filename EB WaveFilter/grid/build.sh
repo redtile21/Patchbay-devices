@@ -29,12 +29,14 @@ done
 [ -d "$BP/devices/eb-unit" ] || { echo "BUILD_FAILED: $BP/devices/eb-unit is missing (run patchbay-mods' channel-strip/build-devices.sh once)"; exit 1; }
 
 (cd "$HERE" && "$PY" gen_grid.py >/dev/null && "$PY" help_grid.py)
+case "$VARIANT" in module|p2|p4) VARIANTS= ;; *) VARIANTS=1; "$PY" "$HERE/study/gen_variants.py" >/dev/null ;; esac   # the study's filter units
 (cd "$HERE" && "$PY" test_grid.py >/dev/null) || { echo "BUILD_FAILED: test_grid.py"; exit 1; }
 STAGE="$BP/devices/wavefilter-grid"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 cp "$HERE/build.py" "$HERE/module_document.py" "$HERE/bitwig-project.json" "$HERE/backdrop.sksl" \
-   "$HERE/ctl.nitro" "$HERE/down.nitro" "$HERE/up.nitro" "$HERE"/wavefilter_grid*.nitro "$HERE/help.properties" "$STAGE/"
+   "$HERE/ctl.nitro" "$HERE/down.nitro" "$HERE/up.nitro" "$HERE/help.properties" "$STAGE/"
+[ -z "$VARIANTS" ] || cp "$HERE"/study/wavefilter_grid*.nitro "$STAGE/"
 cp "$SOURCE/scan.nitro" "$SOURCE/wavefilter.nitro" "$SOURCE/mix.nitro" "$SOURCE/spec.py" \
    "$SOURCE/table_reference.json" "$STAGE/"                                  # the device's, unchanged
 OUT="$HERE/build"

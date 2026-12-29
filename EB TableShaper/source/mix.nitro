@@ -21,6 +21,8 @@ component eb_tableshaper_mix
     f32 sa = 0.0;
     f32 srinit = 0.0;
     i32 magic = 0;
+    i32 dry_n = 0;        // samples the dry path has run for (up to 512); 0: it rests
+    f32 rest_n = 0.0;     // samples Mix has been at 100 %
 
     f32 m2zl0 = 0.0;
     f32 m2zl1 = 0.0;
@@ -1292,6 +1294,47 @@ component eb_tableshaper_mix
             mclear2();
             mclear4();
             mclear8();
+            dry_n = 0;
+            rest_n = 2.0 * sr;
+            if (wm < 1.0)
+            {
+                dry_n = 512;
+            }
+        }
+        // After 2.0 s at Mix 100 % the dry path rests (not sooner: Mix modulated in rhythm keeps its timing). When Mix
+        // leaves 100 %, its filters run for 512 samples before Mix moves (as EB Saturation's)
+        if (wm >= 1.0 && m3 > 0.9999)
+        {
+            if (rest_n < 2.0 * sr)
+            {
+                rest_n = rest_n + 1.0;
+                if (dry_n > 0 && dry_n < 512)
+                {
+                    dry_n = dry_n + 1;
+                }
+            }
+            else
+            {
+                m1 = 1.0;
+                m2 = 1.0;
+                m3 = 1.0;
+                dry_n = 0;
+            }
+        }
+        else
+        {
+            rest_n = 0.0;
+            if (dry_n == 0)
+            {
+                mclear2();
+                mclear4();
+                mclear8();
+            }
+            if (dry_n < 512)
+            {
+                dry_n = dry_n + 1;
+                wm = 1.0;
+            }
         }
         m1 = m1 + sa * (wm - m1);
         m2 = m2 + sa * (m1 - m2);
@@ -1351,7 +1394,7 @@ component eb_tableshaper_mix
         }
         f32 m2l = 0.0;
         f32 m2r = 0.0;
-        if (mqcur == 0 || (mxf < 512 && mqold == 0))
+        if (dry_n > 0 && (mqcur == 0 || (mxf < 512 && mqold == 0)))
         {
             f32 m2u0l_0_e = dl;
             f32 m2u0l_0_o = dl;
@@ -1644,7 +1687,7 @@ component eb_tableshaper_mix
         }
         f32 m4l = 0.0;
         f32 m4r = 0.0;
-        if (mqcur == 1 || (mxf < 512 && mqold == 1))
+        if (dry_n > 0 && (mqcur == 1 || (mxf < 512 && mqold == 1)))
         {
             f32 m4u0l_0_e = dl;
             f32 m4u0l_0_o = dl;
@@ -2213,7 +2256,7 @@ component eb_tableshaper_mix
         }
         f32 m8l = 0.0;
         f32 m8r = 0.0;
-        if (mqcur == 2 || (mxf < 512 && mqold == 2))
+        if (dry_n > 0 && (mqcur == 2 || (mxf < 512 && mqold == 2)))
         {
             f32 m8u0l_0_e = dl;
             f32 m8u0l_0_o = dl;

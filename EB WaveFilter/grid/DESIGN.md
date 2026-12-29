@@ -104,7 +104,7 @@ non-polyphonic module is silent in a polyphonic Poly Grid, P4); the chooser pick
   every control per voice. One voice costs one device; with Position modulated a voice is always rebuilding (5-13x its
   still cost, `study/RESULTS.md`), so many modulated voices overload.
 - **Poly:** one shared bank of kernels, one per Position step (node) and octave, built by the device's own builder in
-  the background by one writer voice; each voice blends the two nodes around its Position (`poly_ref.py`):
+  the background by one writer voice; each voice blends the two nodes around its Position (`study/poly_ref.py`):
   - every block: `y = (1 - f) A + f B` across the block, A = the last block's pair at its weights, B = the pair now at
     the weights now, each one convolution with a mixed kernel. Two convolutions a block (one when nothing moved): the
     cost of the device's own kernel crossfade, flat. No per-voice rebuilds.
@@ -115,7 +115,7 @@ non-polyphonic module is silent in a polyphonic Poly Grid, P4); the chooser pick
   - Missing node: the nearest built one plays meanwhile (no gap); octave without nodes: stay on the current one.
 - **Switching to Poly:** Mono keeps playing until Poly's nodes are built and its engines warm, then a crossfade.
 
-Model checks (`poly_test.py`, all pass): on a node vs Mono; between nodes (smooth tables < 3 dB); Depth change
+Model checks (`study/poly_test.py`, all pass): on a node vs Mono; between nodes (smooth tables < 3 dB); Depth change
 (matches Mono again after 20 ms, no clicks beyond Mono's); Position LFO 0.5 and 4 Hz (energy above 6 kHz within 6 dB
 of Mono's once the bank is full; the first model's per-block weight step was zipper, fixed by the A/B formula); a new
 note on a reused voice 60 nodes away (no gap; matches after 20 ms).
@@ -124,7 +124,7 @@ Memory: the bank's pool holds every octave (136 slots each: 128 nodes and 8 spar
 1024 samples): 2 x 17.9 M floats (143 MB), shared by the voices of one module. P12a/P12b (P6 plus a 64 / 256 MB
 shared array) test whether Bitwig allows it.
 
-In Nitro (`gen_poly.py`, generated from the device's file by `gen_grid.py`): two units per voice. **Mono**
+In Nitro (`study/gen_poly.py`, generated from the device's file by `study/gen_variants.py`): two units per voice. **Mono**
 (`wavefilter_grid_mono.nitro`) is P6 plus the Engine input: idle in Poly, except for 3 s after a switch from Mono; a
 fresh start when it comes back. **Poly** (`wavefilter_grid_poly.nitro`) takes Mono's output as `alt` and plays it
 until its own engine has run 0.9 s (its Auto Gain settled), then crosses over in 256 samples; after a switch to Mono it

@@ -10,7 +10,9 @@ TEXT = {
     "eb.enhance": (
         "EB Enhance",
         "A one-knob enhancer: turn up Amount and the sound gets denser, warmer and louder in one move. Three bands are "
-        "compressed and saturated, then a master compressor and a limiter hold the result at -0.5 dB."),
+        "compressed and saturated, then a master compressor and a limiter hold the "
+        "sample peaks at -0.5 dB. True peaks (between the samples) can pass 0 dB when Amount is high: use a true-peak "
+        "limiter, such as EB Limiter, last on a master."),
     "eb.enhance.amount": (
         "Amount",
         "How much. Compression, saturation, width, band levels and limiting all rise together. 60 % is the mode as "
@@ -32,6 +34,12 @@ TEXT = {
         "4x",
         "Runs the saturation at four times the sample rate instead of two, for cleaner highs when Amount is pushed, most "
         "of all in Tone. Uses more CPU; the delay stays the same."),
+    "eb.enhance.match": (
+        "Match",
+        "For comparing: turns the result down to the loudness of the sound coming in, so that switching the device off and "
+        "on lets you hear what it does to the sound, not only that it is louder. It listens over about a second, so give it "
+        "a moment after a change of Amount or Mode. It never turns up, and Output still works on top of it. Turn it off to "
+        "get the added loudness back."),
     "eb.enhance.panel_drawing": (
         "Meters",
         "The IN and OUT meters' needles move at a VU meter's speed over -40 to +6 dB, red above 0; the figure above each "

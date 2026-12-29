@@ -15,7 +15,7 @@ SPEC = {
     "knob_pos": [(0, 0), (0, 22 / 12), (1, 22 / 12)],
     "big_knob": ("Amount", 3, 25, 22),  # title, native size (0 small, 1 normal, 2 large, 3 huge), width, height in grid units
     "big_knob_cap": (7.57, 5.75),  # metal cap centre y and radius inside the big knob rect, grid units (measured on a screenshot: covers the native body and its pointer)
-    "knob_size": 1, "knob_w": 15, "knob_h": 12, "pitch_x": 16, "pitch_y": 12, "row0": 0, "chooser_style": 0, "revision": 17, "stepped_suffix": "_STEP",
+    "knob_size": 1, "knob_w": 15, "knob_h": 12, "pitch_x": 16, "pitch_y": 12, "row0": 0, "chooser_style": 0, "revision": 18, "stepped_suffix": "_STEP",
     "integer_choices": {"MODE": 0.08},
     # Option cells (shared frame): (column, row, title, controls[, width])
     "cells": [(0, 34 / 12, 'MODE', ['MODE'], 31)],
@@ -37,8 +37,9 @@ SPEC = {
             "OUTPUT": {"x": 110, "y": 9, "size": 1, "caption": "OUTPUT", "caption_y": 18.7, "caption_h": 2.1, "marks": ("-24", "", "+12")},
         },
         "lamps": {
-            "PUNCH": {"rect": (98, 31, 9, 12), "at": (102.5, 35.5), "caption": "PUNCH", "caption_y": 41.7},
-            "OVERSAMPLING": {"rect": (112, 31, 9, 12), "at": (116.5, 35.5), "caption": "4X", "caption_y": 41.7},
+            "PUNCH": {"rect": (96, 31, 9, 12), "at": (100.5, 35.5), "caption": "PUNCH", "caption_y": 41.7},
+            "OVERSAMPLING": {"rect": (105, 31, 9, 12), "at": (109.5, 35.5), "caption": "4X", "caption_y": 41.7},
+            "MATCH": {"rect": (114, 31, 9, 12), "at": (118.5, 35.5), "caption": "MATCH", "caption_y": 41.7},
         },
     },
     "choices": [
@@ -50,5 +51,6 @@ SPEC = {
     "toggles": [
         ("Punch", "PUNCH", False, "For drums: compressor attacks of 15-30 ms and less limiter push, so hits keep their attack. A little quieter. Off suits bass and instruments", "punch", (0, 46, 15), "instant.svg", 2),
         ("4x", "OVERSAMPLING", False, "4x oversampling on the saturation instead of 2x: cleaner highs when Amount is pushed (most audible in Tone), more CPU, the same delay", "os4", (1, 46, 15), "sample-rate.svg", 2),
+        ("Match", "MATCH", False, "Turns the result down to the loudness of the sound coming in, so that switching the device off and on compares the sound and not the level", "level_match", (1, 46, 15), "equals.svg", 2),
     ],
 }

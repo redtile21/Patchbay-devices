@@ -5,11 +5,13 @@ Milestone 2 (DESIGN.md): everything in ref.process. Quality runs one of three pa
 LATENCY samples (ref.EQ, ref.PAD); switching Quality runs the old and the new path side by side for XF samples and crossfades
 (the new path starts from cleared filters). mix.nitro does the same with the dry signal, so the two stay in phase.
 """
+import sys
 from pathlib import Path
 
-import halfband as hb
-
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "common"))
+import halfband as hb  # noqa: E402
+
 I = "        "
 LATENCY = 8      # ref.LATENCY
 PAD = (0, 0, 0)  # ref.PAD
@@ -17,6 +19,8 @@ EQ = (  # ref.EQ (test_dsp.py latency checks they match)
       (-0.016722547366741752, 0.0699413937267127, -0.2412010759335363, 1.3759644591471307, -0.2412010759335363, 0.0699413937267127, -0.016722547366741752),
       (0.006251251568641808, -0.039815263962289564, 1.0671280247872956, -0.039815263962289564, 0.006251251568641808),
       (-0.007598369978663458, 1.015196739957327, -0.007598369978663458))
+DRY_WARM = 512   # samples the dry path runs before Mix leaves 100 % (EB Saturation)
+DRY_HOLD = 2.0   # s at Mix 100 % before it rests
 XF = 512         # Quality crossfade, samples
 STAGES = (1, 2, 3)
 
@@ -57,22 +61,34 @@ def path(tag, q, ch, src, shaped, ind):
     return code, samples[0], prefixes, sstate
 
 
+# What ad2n keeps from one curve sample to the next, per path and channel: the second integral at the last two inputs in
+# each of the two steps (not blended: the weight moves with Position), and whether it is there
+KEPT = (("ga1", "f64"), ("gb1", "f64"), ("ga2", "f64"), ("gb2", "f64"), ("h1", "i32"), ("h2", "i32"))
+
+
 def adaa_seq(args, old, share):
     """The shaper: Drive and Bias, then ADAA2 of the curve (ad2) over this input and the two before it; while the
     channel's curve is crossfading (share > 0), blended with ADAA2 of the old curve (`old`: its buffers and weight)."""
+    a, b, wgt, none = (v.strip() for v in args.split(","))
+
     def f(samples, pfx, ind):
         code, outs = "", []
         hist = [f"{pfx}p2", f"{pfx}p1"]           # the inputs before this block, oldest first
+        # the second integrals at those two inputs, if this block's steps are still the ones they were read from
+        code += "".join(f"{ind}w{v} = {pfx}{v};\n" for v, _ in KEPT)
+        code += (f"{ind}if ({pfx}ka != {a} || {pfx}kb != {b} || {pfx}kn != {none})\n{ind}{{\n{ind}    wh1 = 0;\n{ind}    wh2 = 0;\n"
+                 f"{ind}    {pfx}ka = {a};\n{ind}    {pfx}kb = {b};\n{ind}    {pfx}kn = {none};\n{ind}}}\n")
         for i, v in enumerate(samples):
             u = f"{pfx}u{i}"
             code += f"{ind}f32 {u} = {v} * gain + bs;\n"
-            code += f"{ind}f32 {pfx}y{i} = ad2({u}, {hist[-1]}, {hist[-2]}, {args});\n"
+            code += f"{ind}f32 {pfx}y{i} = ad2n({u}, {hist[-1]}, {hist[-2]}, {args});\n"
             code += (f"{ind}if ({share} > 0.0)\n{ind}{{\n{ind}    {pfx}y{i} = {pfx}y{i} + {share} * "
                      f"(ad2({u}, {hist[-1]}, {hist[-2]}, {old}) - {pfx}y{i});\n{ind}}}\n")
             hist.append(u)
             outs.append(f"{pfx}y{i}")
         code += f"{ind}{pfx}p2 = {hist[-2]};\n{ind}{pfx}p1 = {hist[-1]};\n"
-        return code, outs, [f"{pfx}p1", f"{pfx}p2"]
+        code += "".join(f"{ind}{pfx}{v} = w{v};\n" for v, _ in KEPT)
+        return code, outs, [f"{pfx}p1", f"{pfx}p2"] + [(f"{pfx}{v}", t) for v, t in KEPT] + [(f"{pfx}{v}", "i32") for v in ("ka", "kb", "kn")]
     return f
 
 
@@ -88,9 +104,11 @@ def average_seq(samples, pfx, ind):
     return code, outs, [f"{pfx}p1", f"{pfx}p2"]
 
 
-def paths(tag, srcs, shaped_for):
+def paths(tag, srcs, shaped_for, only=None):
     """All three Quality paths for both channels: (state declarations, reset functions, process code). The process
-    code leaves the chosen path's output in {tag}nl/{tag}nr and the old one's in {tag}ol/{tag}or."""
+    code leaves the chosen path's output in {tag}nl/{tag}nr and the old one's in {tag}ol/{tag}or.
+    only: a condition for running them at all."""
+    when = f"{only} && " if only else ""
     decl, funcs, body = "", "", ""
     for q in range(3):
         k = 2 << q
@@ -110,12 +128,15 @@ def paths(tag, srcs, shaped_for):
             block += "".join(f"{I}    {regs[i]} = {regs[i - 1]};\n" for i in range(len(regs) - 1, 0, -1))
             block += f"{I}    {regs[0]} = {res};\n" if regs else ""
         decl += "".join(hb.decl(pfx, "f32", coefs_of(stage_of(pfx))) for pfx in pre)
-        decl += "".join(f"    f32 {v} = 0.0;\n" for v in svars)
-        regs_all = [f"{tag}{k}z{ch}{i}" for ch in "lr" for i in range(len(EQ[q]) - 1)] + svars
+        zero = {"i32": "0"}
+        typed = [v if isinstance(v, tuple) else (v, "f32") for v in svars]
+        decl += "".join(f"    {t} {v} = {zero.get(t, '0.0')};\n" for v, t in typed)
+        regs_all = [f"{tag}{k}z{ch}{i}" for ch in "lr" for i in range(len(EQ[q]) - 1)] + [v for v, t in typed if t != "i32"]
+        ints_all = [v for v, t in typed if t == "i32"]
         funcs += (f"    void {tag}clear{k}()\n    {{\n" + "".join(hb.reset(pfx, "        ", coefs_of(stage_of(pfx))) for pfx in pre)
-                  + "".join(f"        {r} = 0.0;\n" for r in regs_all) + "    }\n\n")
+                  + "".join(f"        {r} = 0.0;\n" for r in regs_all) + "".join(f"        {r} = 0;\n" for r in ints_all) + "    }\n\n")
         body += (f"{I}f32 {tag}{k}l = 0.0;\n{I}f32 {tag}{k}r = 0.0;\n"
-                 f"{I}if ({tag}qcur == {q} || ({tag}xf < {XF} && {tag}qold == {q}))\n{I}{{\n{block}{I}}}\n")
+                 f"{I}if ({when}({tag}qcur == {q} || ({tag}xf < {XF} && {tag}qold == {q})))\n{I}{{\n{block}{I}}}\n")
     for side, which in (("n", "qcur"), ("o", "qold")):
         for ch in "lr":
             body += (f"{I}f32 {tag}{side}{ch} = {tag}8{ch};\n{I}if ({tag}{which} == 0)\n{I}{{\n{I}    {tag}{side}{ch} = {tag}2{ch};\n{I}}}\n"
@@ -261,6 +282,14 @@ component eb_tableshaper
     f64 pf = 0.0;         // prim's results: the curve, its integral, its second integral
     f64 pF = 0.0;
     f64 pG = 0.0;
+    f64 ga = 0.0;         // second's results: the second integral in steps a and b
+    f64 gb = 0.0;
+    f64 wga1 = 0.0;       // ad2n's working copies of what a path keeps (gen.py KEPT)
+    f64 wgb1 = 0.0;
+    f64 wga2 = 0.0;
+    f64 wgb2 = 0.0;
+    i32 wh1 = 0;
+    i32 wh2 = 0;
     f32[128] valid;
     i32 rcount = 0;
     i32 rstep = -1;
@@ -661,6 +690,126 @@ component eb_tableshaper
         }
         prim(0.5 * (xb + x1), a, b, w, none);
         return cast(pf, f32);
+    }
+
+    // prim's second integral alone, in step a and in step b (the same arithmetic), into ga, gb
+    void second(f64 v, i32 a, i32 b, i32 none)
+    {
+        f64 c = v;
+        if (c > 1.0)
+        {
+            c = 1.0;
+        }
+        if (c < -1.0)
+        {
+            c = -1.0;
+        }
+        f64 e = v - c;
+        if (none == 1)
+        {
+            f64 nf = 0.5 * (c * c - 1.0);
+            ga = c * c * c / 6.0 - 0.5 * c - 0.3333333333333333 + e * nf + 0.5 * e * e * c;
+            gb = ga;
+            return;
+        }
+        f64 tt = (c + 1.0) * 1023.5;
+        i32 j = cast(tt, i32);
+        if (j > 2046)
+        {
+            j = 2046;
+        }
+        if (j < 0)
+        {
+            j = 0;
+        }
+        f64 t = tt - cast(j, f64);
+        f64 h = 0.0009770395701025891;
+        i32 ia = a * 2048 + j;
+        i32 ib = b * 2048 + j;
+        f64 a0 = cast(cache[ia], f64);
+        f64 a1 = cast(cache[ia + 1], f64);
+        f64 ag = gcum[ia];
+        f64 afj = (gcum[ia + 1] - ag) * 1023.5 - h * (a0 / 3.0 + a1 / 6.0);
+        f64 af = a0 + t * (a1 - a0);
+        f64 aF = afj + h * t * (a0 + 0.5 * t * (a1 - a0));
+        ga = ag + h * t * (afj + h * t * (0.5 * a0 + t * (a1 - a0) / 6.0)) + e * aF + 0.5 * e * e * af;
+        f64 b0 = cast(cache[ib], f64);
+        f64 b1 = cast(cache[ib + 1], f64);
+        f64 bg = gcum[ib];
+        f64 bfj = (gcum[ib + 1] - bg) * 1023.5 - h * (b0 / 3.0 + b1 / 6.0);
+        f64 bf = b0 + t * (b1 - b0);
+        f64 bF = bfj + h * t * (b0 + 0.5 * t * (b1 - b0));
+        gb = bg + h * t * (bfj + h * t * (0.5 * b0 + t * (b1 - b0) / 6.0)) + e * bF + 0.5 * e * e * bf;
+    }
+
+    // ad2, keeping the second integrals at u1 and u0 for the next two samples (wga1.. on entry: at u1 and u2, where wh1,
+    // wh2 say so): one table reading a sample instead of three. The results are ad2's, bit for bit.
+    f32 ad2n(f32 u0, f32 u1, f32 u2, i32 a, i32 b, f32 w, i32 none)
+    {
+        f64 x0 = cast(u0, f64);
+        f64 x1 = cast(u1, f64);
+        f64 x2 = cast(u2, f64);
+        f64 d02 = x0 - x2;
+        f64 na = 0.0;
+        f64 nb = 0.0;
+        i32 nh = 0;
+        f32 y = 0.0;
+        if (d02 >= 0.0001 || d02 <= -0.0001)
+        {
+            f64 ww = cast(w, f64);
+            if (wh1 == 0)
+            {
+                second(x1, a, b, none);
+                wga1 = ga;
+                wgb1 = gb;
+                wh1 = 1;
+            }
+            f64 g1 = wga1 + ww * (wgb1 - wga1);
+            f64 d01 = x0 - x1;
+            f64 m01 = 0.0;
+            if (d01 >= 0.0001 || d01 <= -0.0001)
+            {
+                second(x0, a, b, none);
+                na = ga;
+                nb = gb;
+                nh = 1;
+                m01 = (na + ww * (nb - na) - g1) / d01;
+            }
+            else
+            {
+                prim(0.5 * (x0 + x1), a, b, w, none);
+                m01 = pF;
+            }
+            f64 d12 = x1 - x2;
+            f64 m12 = 0.0;
+            if (d12 >= 0.0001 || d12 <= -0.0001)
+            {
+                if (wh2 == 0)
+                {
+                    second(x2, a, b, none);
+                    wga2 = ga;
+                    wgb2 = gb;
+                }
+                m12 = (g1 - (wga2 + ww * (wgb2 - wga2))) / d12;
+            }
+            else
+            {
+                prim(0.5 * (x1 + x2), a, b, w, none);
+                m12 = pF;
+            }
+            y = cast(2.0 * (m01 - m12) / d02, f32);
+        }
+        else
+        {
+            y = ad2(u0, u1, u2, a, b, w, none);
+        }
+        wga2 = wga1;
+        wgb2 = wgb1;
+        wh2 = wh1;
+        wga1 = na;
+        wgb1 = nb;
+        wh1 = nh;
+        return y;
     }
 
 @FUNCS@    process
@@ -1263,6 +1412,8 @@ component eb_tableshaper_mix
     f32 sa = 0.0;
     f32 srinit = 0.0;
     i32 magic = 0;
+    i32 dry_n = 0;        // samples the dry path has run for (up to DRY_WARM); 0: it rests
+    f32 rest_n = 0.0;     // samples Mix has been at 100 %
 
 @STATES@@Q@
     reset
@@ -1294,6 +1445,47 @@ component eb_tableshaper_mix
             mclear2();
             mclear4();
             mclear8();
+            dry_n = 0;
+            rest_n = DRY_HOLD * sr;
+            if (wm < 1.0)
+            {
+                dry_n = DRY_WARM;
+            }
+        }
+        // After DRY_HOLD s at Mix 100 % the dry path rests (not sooner: Mix modulated in rhythm keeps its timing). When Mix
+        // leaves 100 %, its filters run for DRY_WARM samples before Mix moves (as EB Saturation's)
+        if (wm >= 1.0 && m3 > 0.9999)
+        {
+            if (rest_n < DRY_HOLD * sr)
+            {
+                rest_n = rest_n + 1.0;
+                if (dry_n > 0 && dry_n < DRY_WARM)
+                {
+                    dry_n = dry_n + 1;
+                }
+            }
+            else
+            {
+                m1 = 1.0;
+                m2 = 1.0;
+                m3 = 1.0;
+                dry_n = 0;
+            }
+        }
+        else
+        {
+            rest_n = 0.0;
+            if (dry_n == 0)
+            {
+                mclear2();
+                mclear4();
+                mclear8();
+            }
+            if (dry_n < DRY_WARM)
+            {
+                dry_n = dry_n + 1;
+                wm = 1.0;
+            }
         }
         m1 = m1 + sa * (wm - m1);
         m2 = m2 + sa * (m1 - m2);
@@ -1361,6 +1553,7 @@ component eb_tableshaper_scope@T@
     f32[13] shown;      // the scope as shown (blended)
     f32[12] packed;     // code, three to a float (only those holding new codes are repacked)
     i32 magic = 0;
+    i32 mark = 0;       // samples until the marker is next drawn (every 32)
 
     reset
     {
@@ -1436,10 +1629,15 @@ component eb_tableshaper_scope@T@
             i32 pb = (17 + jm) / 3;
             packed[pb] = pack(pb);
         }
-        code[30] = enc(mx);
-        code[31] = enc(my);
-        code[32] = enc(ml);
-        packed[10] = pack(10);
+        mark = mark - 1;
+        if (mark <= 0)
+        {
+            mark = 32;
+            code[30] = enc(mx);
+            code[31] = enc(my);
+            code[32] = enc(ml);
+            packed[10] = pack(10);
+        }
         d0 = <packed[0], packed[1], packed[2], packed[3]>;
         d1 = <packed[4], packed[5], packed[6], packed[7]>;
         d2 = <packed[8], packed[9], packed[10], packed[11]>;
@@ -1470,9 +1668,10 @@ def main():
               .replace("@AGLAST@", f"agd{LATENCY - 1}")
               .replace("@READOUT@", READOUT).replace("LATENCY", str(LATENCY)).replace("SCOPE_P", str(SCOPE_P)).replace("SCOPE_W", str(SCOPE_W)).replace("SCOPE_CW", str(SCOPE_CW))
               .replace("SCOPE_C", str(SCOPE_C)))
-    decl, funcs, body = paths("m", ("dl", "dr"), lambda ch: average_seq)
+    decl, funcs, body = paths("m", ("dl", "dr"), lambda ch: average_seq, "dry_n > 0")
     mix = (MIX.replace("@STATES@", decl).replace("@Q@", qstate("m")).replace("@FUNCS@", funcs)
            .replace("@SWITCH@", switch("m")).replace("@PATHS@", body).replace("@FADE@", fade("m", "zl", "zr")))
+    mix = mix.replace("DRY_HOLD", f"{DRY_HOLD!r}").replace("DRY_WARM", str(DRY_WARM))
     (HERE / "tableshaper.nitro").write_text(shaper)
     (HERE / "mix.nitro").write_text(mix)
     for t in range(TILES):

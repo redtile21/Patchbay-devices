@@ -12,6 +12,10 @@ component eb_wavefilter_mix
     f32[512] dl;
     f32[512] dr;
     i32 dw = 0;
+    f32 p_sr = 0.0;
+    f32 sa = 0.0;         // the smoothers' rate
+    f32 og = 1.0;         // the level for o3 (dB), kept while Output rests
+    f32 ogof = -1000.0;
     i32 started = 0;
     f32 m1 = 1.0;
     f32 m2 = 1.0;
@@ -38,7 +42,12 @@ component eb_wavefilter_mix
             o2 = wo;
             o3 = wo;
         }
-        f32 sa = 1.0 - exp(-1.0 / (0.002 * EC.samplerate));
+        f32 sr = EC.samplerate;
+        if (sr != p_sr)
+        {
+            p_sr = sr;
+            sa = 1.0 - exp(-1.0 / (0.002 * sr));
+        }
         m1 = m1 + sa * (wm - m1);
         m2 = m2 + sa * (m1 - m2);
         m3 = m3 + sa * (m2 - m3);
@@ -46,7 +55,11 @@ component eb_wavefilter_mix
         o2 = o2 + sa * (o1 - o2);
         o3 = o3 + sa * (o2 - o3);
         f32 mx = m3;
-        f32 og = exp(o3 * 0.11512925464970229);
+        if (o3 != ogof)
+        {
+            ogof = o3;
+            og = exp(o3 * 0.11512925464970229);
+        }
         dw = dw + 1;
         if (dw >= 512)
         {

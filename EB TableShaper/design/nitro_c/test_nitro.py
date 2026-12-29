@@ -1,5 +1,5 @@
 """Runs EB TableShaper's own Nitro (translated to C by nitro2c.py, built by build.sh) against ref.py.
-Run: sh build.sh && uv run --with numpy python test_nitro.py [ref|steps|clean|switch|late|swap|jitter|loadclick|stress|scope|mixsteps|finite|autogain|loadlevel|all]"""
+Run: sh build.sh && uv run --with numpy python test_nitro.py [ref|steps|clean|switch|late|swap|jitter|loadclick|stress|scope|mixsteps|rest|finite|autogain|loadlevel|all]"""
 from __future__ import annotations
 
 import ctypes
@@ -106,6 +106,29 @@ def t_ref():
             if at is None or e > worst:
                 worst, at = e, c
         check(f"{name}: {len(cases)} settings", worst < -70, f"worst {worst:.1f} dB vs ref.py at {at}")
+
+
+def t_rates():
+    """The Nitro against ref.process at other sample rates, where every time constant (smoothing, DC blocker, Tone, Auto Gain)
+    has other coefficients; and the level Auto Gain holds is the same at each."""
+    fr = td.fold_table()
+    cache = ref.cache_from_frames(fr)
+    for sr in (44100.0, 96000.0, 192000.0):
+        t = np.arange(int(2.0 * sr)) / sr
+        s = sum(np.sin(2 * np.pi * f * t) for f in (110.0, 164.8, 1277.2)) * 0.2
+        x = np.stack([s, np.roll(s, 37)], 1)
+        worst, at = -999.0, None
+        for c in (dict(position=0.4, drive=12.0, quality=0, autogain=False), dict(position=0.7, drive=6.0, tone=6.0, bias=0.3, quality=1, autogain=False),
+                  dict(position=0.4, drive=18.0, spread=0.3, tone=-6.0, quality=2, autogain=True)):
+            xs = x if c["autogain"] else x[:int(0.4 * sr)]                 # Auto Gain settles over 0.3 s, the rest at once
+            wet, want = device(fr, xs, c, sr=sr)[1], model(cache, xs, sr=sr, **c)[1]
+            k = int((1.7 if c["autogain"] else 0.2) * sr)
+            e = err_db(wet[k:], want[k:])
+            if e > worst:
+                worst, at = e, c
+        lv = td.db(td.rms(wet[k:]) / td.rms(x[k:]))
+        check(f"{sr / 1000:g} kHz: 3 settings", worst < -70, f"worst {worst:.1f} dB vs ref.py at {at}")
+        check(f"{sr / 1000:g} kHz: Auto Gain holds the level", abs(lv) < 1.0, f"{lv:+.2f} dB")
 
 
 def t_clean():
@@ -416,6 +439,8 @@ def t_mixsteps():
         p[:, col] = ramp[(np.arange(n) // 512) * 512]
         out, _ = device(fr, x, p, warm=12 * 48000)
         kw = {**base, name.lower(): p[:, col].astype(float)}
+        if name == "Mix":
+            kw["mix"] = ref.mix_go(kw["mix"])
         want, _, _ = ref.process(ref.cache_from_frames(fr), x, autogain=False, **kw)
         e = err_db(out[12000:], want[12000:])
         check(f"{name} in 512-sample steps, vs ref.py", e < -70, f"{e:.1f} dB")
@@ -425,6 +450,24 @@ def t_mixsteps():
             m[:20] = m[940:1061] = False
             r = 10 * math.log10(Z[m].sum() / Z.sum())
             check("Output steps: noise beside a 1 kHz sine", r < -58, f"{r:.1f} dB")
+
+
+def t_rest():
+    """The dry path rests after 2 s at Mix 100 %: Mix leaving it (512 samples late) matches ref.py, which never rests, at
+    every Quality; Mix switched on and off 100 % in rhythm isn't late."""
+    n = int(1.0 * SR)
+    fr = ref.read_wt(OUR / "Soft to Fold.wt")
+    x = music(1.0)[:n]
+    leaves = np.where(np.arange(n) < n // 2, 1.0, 0.3)
+    gated = np.where((np.arange(n) // 4800) % 2 == 0, 0.3, 1.0)
+    for q in (0, 1, 2):
+        for name, mix, warm, model_mix in (("leaves 100 %", leaves, 12 * 48000, ref.mix_go(leaves)), ("gated", gated, 12 * 48000, gated)):
+            p = _row(n, autogain=False, position=0.7, drive=6.0, quality=q)
+            p[:, 5] = mix
+            out, _ = device(fr, x, p, warm=warm)
+            want, _, _ = ref.process(ref.cache_from_frames(fr), x, autogain=False, position=0.7, drive=6.0, quality=q, mix=model_mix)
+            e = err_db(out[12000:], want[12000:])
+            check(f"{2 << q}x, Mix {name}, vs ref.py", e < -70, f"{e:.1f} dB")
 
 
 def t_finite():
@@ -468,8 +511,8 @@ def t_autogain():
     check("music after silence: first 32 samples", abs(d) < 1.5, f"{d:+.2f} dB")
 
 
-TESTS = {"ref": t_ref, "steps": t_steps, "clean": t_clean, "switch": t_switch, "late": t_late, "swap": t_swap, "jitter": t_jitter, "loadclick": t_loadclick, "stress": t_stress, "scope": t_scope,
-         "mixsteps": t_mixsteps, "finite": t_finite, "autogain": t_autogain, "loadlevel": t_loadlevel}
+TESTS = {"ref": t_ref, "rates": t_rates, "steps": t_steps, "clean": t_clean, "switch": t_switch, "late": t_late, "swap": t_swap, "jitter": t_jitter, "loadclick": t_loadclick, "stress": t_stress, "scope": t_scope,
+         "mixsteps": t_mixsteps, "rest": t_rest, "finite": t_finite, "autogain": t_autogain, "loadlevel": t_loadlevel}
 
 if __name__ == "__main__":
     which = sys.argv[1:] or ["all"]

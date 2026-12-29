@@ -38,7 +38,7 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[2] / "common")]
 from halfband import COEFS, COEFS_FIRST  # noqa: E402
 
 N = 2048            # points per frame
@@ -340,6 +340,24 @@ def smooth(v, n, sr, start=None, time=None):
     a = 1.0 - math.exp(-1.0 / ((time or POS_TIME) * sr))
     s0 = v[0] if start is None else start
     return onepole_lp(onepole_lp(onepole_lp(v, a, s0), a, s0), a, s0)
+
+
+DRY_HOLD, DRY_WARM = 2.0, 512      # gen.py's: mix.nitro's dry path rests after DRY_HOLD s at Mix 100 %
+
+
+def mix_go(mix, sr=48000.0):
+    """Mix (0 to 1, per sample, at 1 for long enough before the start) as mix.nitro follows it: leaving 1 after a rest
+    waits DRY_WARM samples while the dry path's filters settle. process() runs the dry path all the time."""
+    out, warm, held = np.array(mix, float), 0, DRY_HOLD * sr
+    for i, v in enumerate(mix):
+        if v >= 1.0:
+            held += 1
+            warm = 0 if held > DRY_HOLD * sr else min(warm + (warm > 0), DRY_WARM)
+        else:
+            held = 0
+            if warm < DRY_WARM:
+                warm, out[i] = warm + 1, 1.0
+    return out
 
 
 def process(cache, x, sr=48000.0, **params):

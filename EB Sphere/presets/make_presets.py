@@ -94,6 +94,7 @@ def prove(shell):
         meta_of(doc)["keywords#162"]["value"] = meta_of(doc)["preset_category#161"]["value"] = ""
         doc["metadata"]["fields"]["tags"]["value"] = doc["metadata"]["fields"]["preset_category"]["value"] = ""
         doc["header"]["object_offset"] = 0
+        meta_of(doc)["revision#13648"]["value"] = 0        # Lite 0.1.1 has the same controls and panel
     if made != saved:
         raise SystemExit("this code no longer makes the Init that Bitwig saved for EB BlackStrip Lite")
 

@@ -39,7 +39,8 @@ TEXT = {
         "Cutoff",
         "Moves the whole curve up or down, 20 Hz to 20 kHz. For filter tables (the default one and the factory "
         "presets') it is the corner or centre frequency.\n\nExactly, it is where the table's 20th harmonic sits: at "
-        "400 Hz an ordinary table's harmonics span 20 Hz to 20 kHz as drawn."),
+        "400 Hz an ordinary table's harmonics span 20 Hz to 20 kHz as drawn.\n\nAt high sample rates it stops a little "
+        "higher than 20 Hz: about 26 Hz at 96 kHz and 53 Hz at 192 kHz."),
     "eb.wavefilter.res": (
         "Resonance",
         "Sharpens the curve: whatever stands above its surroundings (over about 1.5 octaves) rises further, up to "

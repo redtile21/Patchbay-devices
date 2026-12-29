@@ -81,7 +81,8 @@ That was 27 inputs on the core with the audio at first, 28 with the loudness con
 - **What is used now** (2026-12-22), two parts:
   1. **A linear-phase filter down from 2x** (19 taps, `down_fir` in gen.py). The IIR half-band shifted the harmonics'
      phase, which stacks the peaks: a clipped saw passed the ceiling by 2.6 dB; now by about 1. Flat to 16 kHz, -0.7 dB at
-     18 kHz (48 kHz). It also replaces the correction EQ, and the latency stays 6 samples.
+     18 kHz (48 kHz). Projects at 44.1 kHz get their own set of taps (since 2026-12-23): -0.8 dB at 18 kHz, where 48 kHz's
+     taps gave -1.8. It also replaces the correction EQ, and the latency stays 6 samples.
   2. **A slow trim gain**, linked left and right: each over moves it 10 % of the way to where the peak would just fit;
      it recovers in 0.6 s and never goes below -6 dB. It learns the repeated overshoot of a held note, so the final clip
      only catches rare peaks.

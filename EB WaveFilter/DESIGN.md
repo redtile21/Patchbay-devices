@@ -580,7 +580,7 @@ harmonics 992–1023 is noisy. Extrapolated to M/2, that noise cost 27 dB of acc
 **Readout fix.** A step counts as read only if all 2048 points arrived in order in one window. Before this, a window
 cut by a reset was marked valid with holes in it, and the test harness caught a wrong kernel from such a frame.
 
-**Testing the Nitro itself.** `design/nitro_c` translates the device's Nitro to C (`nitro2c.py`), builds it with a
+**Testing the Nitro itself.** `design/nitro_c` translates the device's Nitro to C (`../common/nitro2c.py`), builds it with a
 harness that stands in for the scan and the LFO (`build.sh`), and runs `test_nitro.py`:
 
 | Test | Result |
@@ -599,7 +599,7 @@ own display output.
 
 **First live test: no audio.** Bitwig's log showed `Undeclared identifier: "atan2"`, so the Nitro never compiled. The
 local compile check only parses, so it passed. `angle()` now does the same job with `atan`.
-`design/nitro_c/check_calls.py` checks every call against the runtime's math builtins, read from Bitwig 6.1.10's
+`../common/check_calls.py` checks every call against the runtime's math builtins, read from Bitwig 6.1.10's
 `com.bitwig.nitro.CallExpression`:
 
 `acos asin atan cbrt ceil cos cosh exp exp10 exp2 floor fmax fmin fmod hypot log log10 log2 pow round sin sinh sqrt
@@ -977,3 +977,11 @@ variants (not shipped) both engines get the click fix and Mono the level fix; Po
 shared bank, not a job per voice), so there Auto Gain still takes up to 0.7 s after a load.
 
 Released as 0.9.2 (revs 13-15), Grid module 0.1.1 (rev 4), 2026-12-21.
+
+## Rev 17: constants once, display every 16 samples (2026-12-29)
+
+No change to the sound: bit for bit the same as rev 16 at 44.1, 48 and 96 kHz, standing still and with Cutoff, Position, Mix, Output
+and Auto Gain moving (C build). The smoothers' rates are worked out at init and when the sample rate changes; the exponentials of
+Cutoff and Output only while those move. The response display works out one of its 30 bands every 16 samples instead of every sample,
+so a whole new curve takes 10 ms at 48 kHz (was under 1). C build: 89 ns a sample became 81 standing still, 154 became 148 with
+Cutoff moving. Grid module rev 5: the same Nitro.

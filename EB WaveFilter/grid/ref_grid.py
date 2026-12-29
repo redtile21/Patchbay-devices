@@ -4,9 +4,13 @@ One channel; the Nitro runs the same arithmetic on both lanes of an f32<2>. test
 """
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import numpy as np
 
-import halfband as hb
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
+import halfband as hb  # noqa: E402
 
 
 class Chain:

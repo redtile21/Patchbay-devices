@@ -1,4 +1,4 @@
-"""The Grid module's filter units as C, several voices at once (design/nitro_c/nitro2c.py with NITRO_C_MONO): each voice
+"""The Grid module's filter units as C, several voices at once (common/nitro2c.py with NITRO_C_MONO): each voice
 is its own copy of the unit (its own state), the `mono` members one shared set, as in a Poly Grid. The scan and the
 wavetable LFO run once (as in the module), from voice 0's Position.
 
@@ -18,7 +18,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 GRID = HERE.parent
-N2C = GRID.parent / "design" / "nitro_c" / "nitro2c.py"
+N2C = GRID.parents[1] / "common" / "nitro2c.py"
 OUT = HERE / "build" / "polyc"
 F32P = ctypes.POINTER(ctypes.c_float)
 F64P = ctypes.POINTER(ctypes.c_double)
@@ -36,7 +36,7 @@ def build(voices: int, files: dict | None = None, tag: str = ""):
     OUT.mkdir(parents=True, exist_ok=True)
     srcs = []
     for unit, (file, pre) in UNITS.items():
-        src = Path((files or {}).get(unit, GRID / file))
+        src = Path((files or {}).get(unit, HERE / file))
         defs = OUT / f"{pre}_mono.c"
         _tr(src, pre + "X", defs, "defs")
         # each unit's shared state gets its own names: rename mono_ -> <pre>mono_ in its defs and voices

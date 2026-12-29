@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(HERE.parents[1] / "common")]
 import halfband as hb  # noqa: E402
 from spec import LATENCY, SPEC  # noqa: E402
 
@@ -31,7 +31,10 @@ Q_SHELF, Q_PASS = 0.71, math.sqrt(0.5)
 Q0, Q1 = 0.5, 0.06      # bell Q = Q0 + Q1 * |gain in dB|
 KNEE = 6.0
 VOICE = {1: (1.8, 0.15, 21000.0, 0.0), 2: (1.6, 0.05, 14000.0, 0.19)}   # eb-strip/ref.py VOICE 2, 3: drive, bias, high cut, low bump; the cuts sit higher (16000, 12000 there) because the ADAA takes some highs itself
-TAPS, FPASS, FSTOP, STOPW, DIP = 19, 16000.0, 29000.0, 1.0, 1.0   # the filter from 2x down
+TAPS, STOPW, DIP = 19, 1.0, 1.0      # the filter from 2x down
+# its bands as (2x rate, passband end, stopband start). The second set is for projects under 46 kHz: 48 kHz's taps used
+# at 44.1 would start to fall 8 % lower (-1.8 dB at 18 kHz).
+FIR48, FIR44 = (96000.0, 16000.0, 29000.0), (88200.0, 16500.0, 27500.0)
 # The ceiling's trim: each over moves the gain TRIM_A of the way to where it would just fit; it recovers in TRIM_S.
 TRIM_A, TRIM_S, TRIM_MIN = 0.1, 0.6, 0.5
 SECT = ("hp", "lo", "lm", "hm", "hi", "lp")
@@ -39,7 +42,7 @@ CO = ("g", "k", "m0", "m1", "m2")
 GL = ("gain", "bon", "bg", "thr", "slope", "knee", "mk", "cw", "drv", "bias", "hc", "cut", "bump", "chw", "pre", "knt", "clw", "dlt", "outg")
 
 
-def down_fir(sr=96000.0):
+def down_fir(sr, fpass, fstop):
     """The filter from 2x down: linear phase, because a phase shift stacks a clipped wave's peaks (a saw then passes the
     ceiling by 2.6 dB instead of about 1). Weighted least squares; its passband also lifts part of the 2-point mean's dip."""
     m = TAPS // 2
@@ -47,11 +50,11 @@ def down_fir(sr=96000.0):
     ata = [[0.0] * n for _ in range(n)]
     atb = [0.0] * n
     for i in range(1201):
-        f = 48000.0 * i / 1200
-        if FPASS < f < FSTOP:
+        f = sr / 2 * i / 1200
+        if fpass < f < fstop:
             continue
         w = 2 * math.pi * f / sr
-        want, wt = (abs(math.cos(w / 2)) ** -DIP, 1.0) if f <= FPASS else (0.0, STOPW)
+        want, wt = (abs(math.cos(w / 2)) ** -DIP, 1.0) if f <= fpass else (0.0, STOPW)
         r = [1.0] + [2 * math.cos((j + 1) * w) for j in range(m)]
         for a in range(n):
             atb[a] += wt * r[a] * want
@@ -75,6 +78,16 @@ def fx(v):
     s = s + "0" if s.endswith(".") else s
     return f"(0.0 - {s[1:]})" if s.startswith("-") else s
 
+
+def fir_set(taps, ind):
+    return "\n".join(f"{ind}fir{d} = {fx(v)};" for d, v in enumerate(taps))
+
+
+FIRS = f"""{fir_set(down_fir(*FIR48), "    ").lstrip()}
+    if (sr < 46000.0)
+    {{
+{fir_set(down_fir(*FIR44), "        ")}
+    }}"""
 
 L = []
 
@@ -137,6 +150,9 @@ for n in ("k0", "k1", "k2", "ka1", "ka2", "kb1", "kb2", "lacc", "lblocks"):
 w("    f32 lufs_s = -100.0;\n    f32 lufs_i = -100.0;\n    i32 lhop = 4800;\n    i32 lacc_n = 0;\n    i32 lring_i = 0;\n    i32 lcount = 0;\n    i32 lrun = 0;")
 for n in ("z1a", "z2a", "z1b", "z2b"):
     w(f"    f32<2> {n} = 0.0;")
+w("    // the filter from 2x down, centre outwards; set at init for the sample rate")
+for d, v in enumerate(down_fir(*FIR48)):
+    w(f"    f32 fir{d} = {fx(v)};")
 w("    f32 vu_in = 0.0;\n    f32 vu_out = 0.0;\n    f32 vu_k = 0.0;\n    f32 env_k = 0.0;\n    f32 gr_s = 0.0;\n    f32<4> disp_a = 0.0;")
 block("    ", f"""
 f32 bound(f32 v, f32 lo, f32 hi)
@@ -351,6 +367,7 @@ if (runtime_magic != {MAGIC} || sr != srinit)
     k_lb = 1.0 - exp(-6.283185307180 * 90.0 / (2.0 * sr));
     vu_k = 1.0 - exp(-{DISP}.0 / (0.065 * sr));
     env_k = exp(-{DISP}.0 / (0.104 * sr));
+{FIRS}
     bz1 = 0.0;
     bz2 = 0.0;
     mono_run = 0;
@@ -731,11 +748,10 @@ for v, z, cnt in (("he", "re", 9), ("ho", "ro", 10)):
     for i in range(cnt - 1, 0, -1):
         w(f"{J}{v}{i} = {v}{i - 1};")
     w(f"{J}{v}0 = {z};")
-h = down_fir()
 tap = lambda k: f"ho{k // 2}" if k % 2 == 0 else f"he{k // 2}"      # tap k counts back from ro, the newer half
-w(f"{J}f32<2> wet = {fx(h[0])} * {tap(9)};")
+w(f"{J}f32<2> wet = fir0 * {tap(9)};")
 for d in range(1, 10):
-    w(f"{J}wet = wet + {fx(h[d])} * ({tap(9 - d)} + {tap(9 + d)});")
+    w(f"{J}wet = wet + fir{d} * ({tap(9 - d)} + {tap(9 + d)});")
 block(J, f"""
 if (warm > 0)
 {{

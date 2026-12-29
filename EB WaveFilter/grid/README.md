@@ -4,8 +4,10 @@ EB WaveFilter as a Grid module: the same morphing filter, drawn from a wavetable
 Grid. Each frame of the table is one filter response and **Position** morphs from frame to frame. The module runs the
 device's filter unchanged and sounds the same (checked against the device: within 0.6 dB).
 
-Version 0.1.1, built for Bitwig Studio 6.1.10 and tested on macOS. In Bitwig it's called **EB WaveFilter** (category
+Version 0.1.2, built for Bitwig Studio 6.1.10 and tested on macOS. In Bitwig it's called **EB WaveFilter** (category
 Filter); the file is `EB WaveFilter Grid.bwmodule`.
+
+**New in 0.1.2:** less CPU, most while Position moves; same sound. Your patches keep working and need no changes.
 
 **New in 0.1.1:** the device's fixes: no click or level jump when a table loads, dB knobs that show their values below 0 dB (they
 showed NaN), and a steadier Auto Gain. Your patches keep working and need no changes.
@@ -13,7 +15,7 @@ showed NaN), and a steadier Auto Gain. Your patches keep working and need no cha
 ## Installing
 
 1. **The module:** install it from Patchbay Launcher (`redtile21/Patchbay-devices`, listed as a Grid module), or
-   unpack [EB-WaveFilter-Grid-0.1.1.zip](../../releases/EB-WaveFilter-Grid-0.1.1.zip) somewhere permanent and add its
+   unpack [EB-WaveFilter-Grid-0.1.2.zip](../../releases/EB-WaveFilter-Grid-0.1.2.zip) somewhere permanent and add its
    `Devices` folder in Patchbay under **Tools > Device Folders**. Restart Bitwig.
 2. **F1 help (optional):** `EB WaveFilter Grid.help.properties`, shown by SenPi's **Devices: Framework Device Help**
    mod, must sit in the same folder as the module (the ZIP's `Devices` folder has both). The Launcher downloads only
@@ -21,6 +23,9 @@ showed NaN), and a steadier Auto Gain. Your patches keep working and need no cha
 3. **Tables:** a new module opens on Bitwig's *Saw Softening*. Click the table's name to browse, or drop a `.wt` on
    it: the ZIP's `Wavetables` folder has EB WaveFilter's own tables (lowpass-bandpass-highpass, driven lowpass,
    notches, flanger, vowels).
+   FLAC wavetables load too with the
+   [WigTable](https://github.com/redtile21/patchbay-mods/tree/main/wigtable) mod (0.6.1 or later) installed: drop the
+   `.flac` on the table view. Projects and presets that use one need the mod as well.
 
 ## Using it
 

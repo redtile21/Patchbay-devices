@@ -1,0 +1,19 @@
+{
+  "generate": [
+    {"name": "generate {}", "for": ["EB BlackStrip Lite", "EB Enhance", "EB TableShaper"], "dir": "{}/source", "run": "python gen.py", "with": ["numpy", "scipy"]},
+    {"name": "generate EB WaveFilter grid", "dir": "EB WaveFilter/grid", "run": "python gen_grid.py", "with": ["numpy", "scipy"]},
+    {"name": "generate EB WaveFilter grid help", "dir": "EB WaveFilter/grid", "run": "python help_grid.py"},
+    {"name": "compile EB TableShaper as C", "dir": "EB TableShaper/design/nitro_c", "run": "sh build.sh"}
+  ],
+  "test": [
+    {"name": "EB TableShaper nitro {}", "for": ["ref", "rates", "steps", "clean", "switch", "late", "swap", "jitter", "loadclick", "stress", "scope", "mixsteps", "rest", "finite", "autogain", "loadlevel"],
+     "dir": "EB TableShaper/design/nitro_c", "run": "python test_nitro.py {}", "with": ["numpy"], "ok": "ALL PASS"},
+    {"name": "EB WaveFilter nitro", "dir": "EB WaveFilter/design/nitro_c", "run": "sh -c 'sh build.sh && uv run -q --no-project --with numpy python test_nitro.py'", "ok": "loadlevel: OK"},
+    {"name": "EB TableShaper", "dir": "EB TableShaper/source", "run": "python test_dsp.py", "with": ["numpy"], "ok": "ALL PASS"},
+    {"name": "EB BlackStrip Lite {}", "for": ["source"], "dir": "EB BlackStrip Lite/{}", "run": "python test_dsp.py", "with": ["numpy"], "ok": "TESTS_OK"},
+    {"name": "EB WaveFilter", "dir": "EB WaveFilter/source", "run": "python test_dsp.py", "with": ["numpy"]},
+    {"name": "EB Enhance", "dir": "EB Enhance/source", "run": "python test_dsp.py", "with": ["numpy"], "ok": "TESTS_OK"},
+    {"name": "EB BlackStrip Lite presets", "dir": "EB BlackStrip Lite/presets", "run": "python test_presets.py", "with": ["numpy"], "ok": "PRESET_TESTS_OK"},
+    {"name": "EB WaveFilter grid", "dir": "EB WaveFilter/grid", "run": "python test_grid.py", "with": ["numpy"], "ok": "TEST_GRID_OK"}
+  ]
+}

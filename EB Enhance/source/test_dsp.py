@@ -1,11 +1,9 @@
 """Runs EB Enhance's own Nitro code offline, as C, next to the released 0.9's.
 Run: uv run -q --with numpy python test_dsp.py [test ...]   (about half a minute; ends TESTS_OK; needs clang and git)"""
-import ctypes
 import math
 import re
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +11,9 @@ import numpy as np
 import modes
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "common"))
+from nitro_c import Unit  # noqa: E402
+
 OLD = "dfda960e7cf995af82680f1fda29644d4f065296"   # the last commit with 0.9's enhance.nitro
 SR = 48000
 SMOOTH, TONE, HEAVY, MIDS = range(4)
@@ -20,78 +21,21 @@ CEIL = 10 ** (modes.CEIL_DB / 20)
 fails = []
 
 
-# ---- the Nitro code as C: clang's vector types do f32<2> arithmetic as Nitro does
+# ---- the Nitro code as C (common/nitro_c.py)
 
-def to_c(src):
-    s = re.sub(r"//[^\n]*", "", src)
-    s = s[s.index("{", s.index("component")) + 1:s.rindex("}")]
-    s = re.sub(r"audio_inport in;", "static f2 in;", s)
-    s = re.sub(r"audio_outport out;", "static f2 out;", s)
-    s = re.sub(r"(audio_inport|audio_outport|value_inport) ", "static ", s)
-    s = re.sub(r"EC\.samplerate", "SRATE", s)
-    s = re.sub(r"f32<(2?)>\[(\d+)\] (\w+);", r"static f2 \3[\2];", s)
-    s = re.sub(r"(f32|i32|f64)\[(\d+)\] (\w+);", r"static \1 \3[\2];", s)
-    s = re.sub(r"f32<2?>", "f2", s).replace("f32<4>", "f4")
-    while "cast(" in s:
-        i = s.index("cast(")
-        j, d = i + 5, 1
-        while d:
-            d += {"(": 1, ")": -1}.get(s[j], 0)
-            j += 1
-        e, t = s[i + 5:j - 1].rsplit(",", 1)
-        s = f"{s[:i]}(({t.strip()})({e})){s[j:]}"
-    s = re.sub(r"(display2?|disp_[ab]) = <(.*)>;", r"\1 = (f4){\2};", s)
-    s = re.sub(r"<(?=[^\s=])(.*?)(?<=\S)>", r"((f2){\1})", s)      # comparisons have spaces, vectors don't
-    s = re.sub(r"(?<![\w.])(\d+\.\d+)", r"\1f", s)
-    s = s.replace("bool ", "int ")
-    s = re.sub(r"\breset\s*\{", "void reset_(void) {", s)
-    s = re.sub(r"\bprocess\s*\{", "void process_(void) {", s)
-    out, depth = [], 0
-    for ln in s.split("\n"):          # state (depth 0) is static
-        if depth == 0 and re.match(r"\s*(f32|i32|f64|f2|f4|int) \w+( = .*)?;", ln):
-            ln = "static " + ln.strip()
-        depth += ln.count("{") - ln.count("}")
-        out.append(ln)
-    return ("#include <tgmath.h>\n#include <time.h>\ntypedef float f32; typedef int i32; typedef double f64;\n"
-            "typedef float f2 __attribute__((ext_vector_type(2))); typedef float f4 __attribute__((ext_vector_type(4)));\n"
-            "static float SRATE;\n" + "\n".join(out) + """
-double run(int n, const float *x, const float *c, float sr, float *y, float *d) {
-    SRATE = sr; struct timespec a, b; clock_gettime(CLOCK_MONOTONIC, &a);
-    for (int i = 0; i < n; i++, c += 6) {
-        in = (f2){x[2*i], x[2*i+1]}; amount = c[0]; mix = c[1]; output = c[2]; mode = c[3]; punch = c[4]; os4 = c[5];
-        process_(); y[2*i] = out[0]; y[2*i+1] = out[1];
-        for (int k = 0; k < 4; k++) { d[8*i+k] = display[k]; d[8*i+4+k] = display2[k]; } }
-    clock_gettime(CLOCK_MONOTONIC, &b); return (b.tv_sec - a.tv_sec) + 1e-9 * (b.tv_nsec - a.tv_nsec); }
-""")
-
-
-TMP = Path(tempfile.mkdtemp())
+SRC, UNITS = {}, {}
 
 
 def build(name, src):
-    (TMP / f"{name}.nitro").write_text(src)
-    (TMP / f"{name}.c").write_text(to_c(src))
-    subprocess.run(["clang", "-O2", "-shared", "-fPIC", "-w", "-o", str(TMP / f"{name}.dylib"), str(TMP / f"{name}.c")], check=True)
+    SRC[name], UNITS[name] = src, Unit(src)
 
 
-count = 0
-
-
-def run(which, x, sr=SR, amount=30., mix=100., output=0., mode=0, punch=0, os4=0):
+def run(which, x, sr=SR, amount=30., mix=100., output=0., mode=0, punch=0, os4=0, match=0):
     """A fresh copy of the device on stereo x; every control is a number or one value per sample. -> audio, displays"""
-    global count
-    count += 1
-    lib = TMP / f"{which}{count}.dylib"          # a new file: its own state
-    lib.write_bytes((TMP / f"{which}.dylib").read_bytes())
-    fn = ctypes.CDLL(str(lib)).run
-    fn.restype = ctypes.c_double
-    fp = np.ctypeslib.ndpointer(np.float32, flags="C")
-    fn.argtypes = [ctypes.c_int, fp, fp, ctypes.c_float, fp, fp]
-    n = len(x)
-    c = np.stack([np.broadcast_to(np.asarray(v, np.float32), n) for v in (amount, mix, output, mode, punch, os4)], 1)
-    y, d = np.zeros((n, 2), np.float32), np.zeros((n, 8), np.float32)
-    run.secs = fn(n, np.ascontiguousarray(x, np.float32), np.ascontiguousarray(c, np.float32), sr, y, d)
-    lib.unlink()
+    unit = UNITS[which]
+    late = {"level_match": match} if "level_match" in dict(unit.controls) else {}       # versions before 1.1 have none
+    y, d = unit.run(x, sr, amount=amount, mix=mix, output=output, mode=mode, punch=punch, os4=os4, **late)
+    run.secs = unit.secs
     return y.astype(float), d
 
 
@@ -211,6 +155,23 @@ def t_ceiling():
     check("largest peak", top < want * 1.0005, f"{db(top):.3f} dBFS (limiter target {modes.CEIL_DB + modes.LIM_DB:.1f})")
 
 
+def true_peak(x):
+    """The loudest point between the samples too: 8x by FFT, dBFS."""
+    n = len(x)
+    X = np.fft.rfft(x * np.minimum(1, np.minimum(np.arange(n), np.arange(n)[::-1]) / 480)[:, None], axis=0)
+    return db(np.abs(np.fft.irfft(X, 8 * n, axis=0) * 8).max())
+
+
+def t_truepeak():
+    print("true peak: the limiter reads sample peaks, so the wave between them may pass its target; by how much (dB)")
+    for sr in (44100, 48000, 96000):
+        over = {}
+        for what, x in (("music", music(1, sr, peak=4.0)), ("sine, a quarter of the rate", np.stack([np.sin(np.pi / 2 * np.arange(sr // 2) + np.pi / 4)] * 2, 1) * 2)):
+            over[what] = max(true_peak(run("new", x, sr, amount=100, mode=m, punch=m % 2)[0][sr // 10:]) - modes.CEIL_DB - modes.LIM_DB for m in range(4))
+        print(f"    {sr / 1000:g} kHz: " + ", ".join(f"{k} {v:+.2f}" for k, v in over.items()))
+        check(f"{sr / 1000:g} kHz: under +1.7 dBTP", max(over.values()) + modes.CEIL_DB + modes.LIM_DB < 1.7, "(the README says up to +1.5)")
+
+
 def click(y, at, f, sr=SR):
     """Level of what isn't the tone's own band (f +- 1 kHz) around the change, against the same before it."""
     def out(v):
@@ -230,7 +191,7 @@ def t_clicks():
     for what, kw in (("Mode Smooth to Heavy", dict(mode=step * HEAVY, amount=60)), ("Mode Heavy to Mids", dict(mode=HEAVY + step, amount=60)),
                      ("Amount 20 to 90", dict(amount=20 + 70. * step)), ("Amount automation", dict(amount=sweep)),
                      ("Output -12 dB", dict(output=-12. * step)), ("Mix 0", dict(mix=100. - 100 * step, amount=60)),
-                     ("Punch on", dict(punch=step, amount=60)), ("4x on", dict(os4=step, amount=60)), ("4x off", dict(os4=1 - step, amount=60))):
+                     ("Punch on", dict(punch=step, amount=60)), ("4x on", dict(os4=step, amount=60)), ("4x off", dict(os4=1 - step, amount=60)), ("Match on", dict(match=step, amount=60)), ("Match off", dict(match=1 - step, amount=60))):
         r = {w: click(run(w, x, **kw)[0], at + 100, 100) for w in ("old", "new")}
         print(f"    {what:22s} 0.9 {r['old'][0]:6.1f} ({r['old'][1]:6.1f})   1.0 {r['new'][0]:6.1f} ({r['new'][1]:6.1f})")
         check(what, r["new"][0] < max(-75, r["new"][1] + 6))
@@ -280,6 +241,53 @@ def t_meters():
     check("mode and amount decode", math.floor(d[-1, 4] * 4 + .001) == HEAVY)
 
 
+def lufs(v, sr=SR):
+    """Integrated loudness without gating: BS.1770's K-weighting, worked out on the spectrum."""
+    f = np.fft.rfftfreq(len(v), 1 / sr)
+    s = 1j * np.tan(np.pi * f / sr)
+    k = math.tan(math.pi * 1681.9744509555319 / sr)
+    h = (1.584864701130855 * s * s + 1.2587209302325581 * k / .7071752369554196 * s + k * k) / (s * s + k / .7071752369554196 * s + k * k)
+    k = math.tan(math.pi * 38.13547087613982 / sr)
+    h = h * s * s / (s * s + k / .5003270373253953 * s + k * k)
+    p = np.abs(np.fft.rfft(v, axis=0) * h[:, None]) ** 2
+    return 10 * math.log10(p[1:].sum() * 2 / len(v) ** 2 + 1e-20) - .691
+
+
+def t_match():
+    print("match: the loudness of the result against the dry signal's (LU), 3 s after the start; off it changes nothing")
+    x = music(6)
+    dry = run("new", x, mix=0)[0]
+    worst = 0
+    for mode in range(4):
+        for amount in (30, 100):
+            for mix in (50, 100):
+                off, on = (run("new", x, mode=mode, amount=amount, mix=mix, match=m)[0][3 * SR:] for m in (0, 1))
+                d0, d1 = (lufs(v) - lufs(dry[3 * SR:]) for v in (off, on))
+                want = min(d0, 0)            # it never turns up
+                worst = max(worst, abs(d1 - want))
+                if mix == 100:
+                    print(f"    {modes.MODES[mode]['name']:6s} {amount:3d} %: off {d0:+.1f}, on {d1:+.1f}")
+    check("within 0.5 LU", worst < 0.5, f"(largest {worst:.2f})")
+    for sr in (44100, 192000):
+        v = music(4, sr)
+        d = lufs(run("new", v, sr, amount=100, match=1)[0][2 * sr:], sr) - lufs(run("new", v, sr, mix=0)[0][2 * sr:], sr)
+        check(f"{sr} Hz too", abs(d) < .5, f"({d:+.2f} LU)")
+    a, b = (run("new", x, amount=60, match=m)[0] for m in (0, 1))
+    g = np.array([np.dot(b[i:i + 480, 0], a[i:i + 480, 0]) / np.dot(a[i:i + 480, 0], a[i:i + 480, 0]) for i in range(3 * SR, 6 * SR, 480)])
+    check("it holds still on a beat", db(g.max()) - db(g.min()) < 1.0, f"(moves {db(g.max()) - db(g.min()):.2f} dB)")
+    step = run("new", x, amount=np.where(np.arange(len(x)) < 2 * SR, 0, 100), match=1)[0]
+    d = [lufs(step[int(s * SR):int((s + .5) * SR)]) - lufs(dry[int(s * SR):int((s + .5) * SR)]) for s in (2, 3, 4, 5)]
+    check("settles within 3 s of Amount 0 to 100 %", abs(d[-1]) < .6, "(" + ", ".join(f"{v:+.1f}" for v in d) + " LU after 0, 1, 2, 3 s)")
+    late = run("new", x, amount=100, match=np.arange(len(x)) >= 4 * SR)[0]
+    d = lufs(late[int(4.1 * SR):int(5.1 * SR)]) - lufs(run("new", x, amount=100, match=1)[0][int(4.1 * SR):int(5.1 * SR)])
+    check("right at once when switched on", abs(d) < .05, f"({d:+.3f} LU)")
+    gap = np.concatenate([x[:3 * SR], np.zeros((5 * SR, 2)), x[:SR]])
+    d = lufs(run("new", gap, amount=100, match=1)[0][8 * SR:]) - lufs(run("new", gap, mix=0)[0][8 * SR:])
+    check("still right after 5 s of silence", abs(d) < 1.0, f"({d:+.2f} LU)")
+    top = max(np.abs(run("new", v, amount=100, match=1, mode=m)[0]).max() for v in (sine(45, 12, .4), music(1, peak=4.0), .02 * x) for m in range(4))
+    check("the ceiling still holds", top < CEIL, f"({db(top):.2f} dBFS)")
+
+
 def t_cpu():
     print("CPU: per cent of one core at 48 kHz, controls still")
     x = music(4)
@@ -295,7 +303,7 @@ if __name__ == "__main__":
     build("new", (HERE / "enhance.nitro").read_text())
     build("old", subprocess.run(["git", "show", f"{OLD}:./enhance.nitro"], cwd=HERE, capture_output=True, text=True, check=True).stdout)
     for w in ("old", "new"):          # the same with the limiter and the ceiling out of reach
-        src = re.sub(r"fmin\(1\.0, [\d.]+ / lpk\)", "1.0", (TMP / f"{w}.nitro").read_text())
+        src = re.sub(r"fmin\(1\.0, [\d.]+ / lpk\)", "1.0", SRC[w])
         build(w + "open", re.sub(r"bound\(wd\[(\d)\], [^)]*\)", r"wd[\1]", src))
     for name in sys.argv[1:] or [k[2:] for k in dict(globals()) if k.startswith("t_")]:
         globals()[f"t_{name}"]()
