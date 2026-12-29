@@ -5,11 +5,13 @@ Milestone 2 (DESIGN.md): everything in ref.process. Quality runs one of three pa
 LATENCY samples (ref.EQ, ref.PAD); switching Quality runs the old and the new path side by side for XF samples and crossfades
 (the new path starts from cleared filters). mix.nitro does the same with the dry signal, so the two stay in phase.
 """
+import sys
 from pathlib import Path
 
-import halfband as hb
-
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "common"))
+import halfband as hb  # noqa: E402
+
 I = "        "
 LATENCY = 8      # ref.LATENCY
 PAD = (0, 0, 0)  # ref.PAD

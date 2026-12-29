@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(HERE.parents[1] / "common")]
 import halfband as hb  # noqa: E402
 from spec import LATENCY, SPEC  # noqa: E402
 

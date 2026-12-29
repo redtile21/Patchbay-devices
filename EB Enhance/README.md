@@ -99,7 +99,7 @@ sh build.sh --install   # also copy it into Patchbay Launcher's device folder, t
 | `gen.py` | Writes `enhance.nitro` from `modes.py` (the build runs it). Don't edit the `.nitro` by hand. |
 | `test_dsp.py` | Runs the device's own code offline, as C, next to 0.9's: delay, voicing, ceiling, clicks, bad samples, aliasing, meters, CPU. `cd source && uv run --with numpy python test_dsp.py` (under a minute; needs clang). |
 | `help.py` | The F1 help texts, written to `EB Enhance.help.properties` next to the device. |
-| `halfband.py` | Half-band oversampling filters (from patchbay-mods; the steep one first, a second stage makes 4x). |
+| `../common/halfband.py` | Half-band oversampling filters (copied from patchbay-mods; the steep one first, a second stage makes 4x). |
 | `panel.sksl` | The display shader. |
 | `spec.py`, `meta.py`, `make_project.py`, `build.py` | Controls, identity (UUID) and the build glue used by the EB unit framework. |
 

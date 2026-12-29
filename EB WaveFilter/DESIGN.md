@@ -580,7 +580,7 @@ harmonics 992–1023 is noisy. Extrapolated to M/2, that noise cost 27 dB of acc
 **Readout fix.** A step counts as read only if all 2048 points arrived in order in one window. Before this, a window
 cut by a reset was marked valid with holes in it, and the test harness caught a wrong kernel from such a frame.
 
-**Testing the Nitro itself.** `design/nitro_c` translates the device's Nitro to C (`nitro2c.py`), builds it with a
+**Testing the Nitro itself.** `design/nitro_c` translates the device's Nitro to C (`../common/nitro2c.py`), builds it with a
 harness that stands in for the scan and the LFO (`build.sh`), and runs `test_nitro.py`:
 
 | Test | Result |
@@ -599,7 +599,7 @@ own display output.
 
 **First live test: no audio.** Bitwig's log showed `Undeclared identifier: "atan2"`, so the Nitro never compiled. The
 local compile check only parses, so it passed. `angle()` now does the same job with `atan`.
-`design/nitro_c/check_calls.py` checks every call against the runtime's math builtins, read from Bitwig 6.1.10's
+`../common/check_calls.py` checks every call against the runtime's math builtins, read from Bitwig 6.1.10's
 `com.bitwig.nitro.CallExpression`:
 
 `acos asin atan cbrt ceil cos cosh exp exp10 exp2 floor fmax fmin fmod hypot log log10 log2 pow round sin sinh sqrt

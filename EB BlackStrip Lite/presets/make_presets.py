@@ -1,29 +1,21 @@
-"""Build the EB BlackStrip Lite factory presets from templates/Init.bwpreset, as EB Enhance's builder does.
+"""Build the EB BlackStrip Lite factory presets from templates/Init.bwpreset (how: common/presets.py).
 
-Init.bwpreset was saved from Bitwig at default settings; only its values and name are changed. Save a new Init (and
-rebuild) whenever the device's controls or panel change: every run checks that Init still matches the built device.
+Every run checks that Init still matches the built device: save a new one whenever its controls or panel change.
 
     python3 make_presets.py [OUT_DIR]     # default: this folder; needs the blueprint's bwmodule-parser and a build
 """
 from __future__ import annotations
 
-import copy
-import json
 import math
-import os
-import subprocess
 import sys
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "source"))
+sys.path[:0] = [str(HERE.parent / "source"), str(HERE.parents[1] / "common")]
+from presets import build, decode, fields, meta_of, states, values_of, write  # noqa: E402
 from spec import SPEC  # noqa: E402
 
-PARSER = Path(os.environ.get("BLUEPRINT", Path.home() / "dev/bitwig-devices-blueprint")) \
-    / "tools/document_codec/target/release/bwmodule-parser"
 DEVICE = HERE.parent / "build/EB BlackStrip Lite.bwdevice"
-VALUE_FIELDS = ("value#310", "#303", "value#816", "value#627")      # knob, toggle, stepped knob, chooser
 CHOICES = {c[1]: c[2] for c in SPEC["choices"]}
 RANGES = {d[1]: d[2:4] for d in SPEC["decimals"]}
 DEFAULTS = {d[1]: d[4] for d in SPEC["decimals"]} | {c[1]: c[3] for c in SPEC["choices"]} | {t[1]: t[2] for t in SPEC["toggles"]}
@@ -52,41 +44,12 @@ PRESETS = {
 }
 
 
-def fields(o):
-    return o["Object"]["fields"] if "Object" in o else o["fields"]
-
-
-def decode(path):
-    return json.loads(subprocess.run([str(PARSER), "to-json", str(path)], check=True, capture_output=True, text=True).stdout)
-
-
-def meta_of(doc):
-    return doc["body"]["fields"]["#5153"]["value"]["fields"]
-
-
-def states(doc):
-    return [fields(c) for c in meta_of(doc)["#164"]["value"]["fields"]["child_presets#524"]["value"]]
-
-
-def value_field(f):
-    return next((k for k in VALUE_FIELDS if k in f), None)
-
-
-def values_of(doc):
-    """identifier -> value, as saved (frequencies as ln(Hz))"""
-    return {f["identifier#697"]["value"]: f[k]["value"] for f in states(doc) if (k := value_field(f))}
-
-
-def stored(name, ident, v):
-    """A recipe's value as the preset stores it."""
-    if ident in CHOICES:
-        return CHOICES[ident].index(v)
-    if ident not in RANGES:
-        return bool(v)
+def stored(ident, v):
+    """A knob's value as the preset stores it: ln(Hz) for a frequency."""
     v = math.log(v) if ident in SPEC["log_params"] else float(v)
     lo, hi = RANGES[ident]
     if not lo <= v <= hi:
-        raise SystemExit(f"{name}: {ident} is outside its range")
+        raise SystemExit(f"{ident} = {v} is outside its range")
     return v
 
 
@@ -104,34 +67,18 @@ def check_template(doc):
         raise SystemExit("templates/Init.bwpreset was saved from another version of the device: save a new one")
 
 
-def build(template, name, recipe):
-    doc = copy.deepcopy(template)
-    meta_of(doc)["preset_name#4830"]["value"] = name
-    left = {i: stored(name, i, v) for i, v in recipe.items()}
-    for f in states(doc):
-        i = f["identifier#697"]["value"]
-        if i in left:
-            f[value_field(f)]["value"] = left.pop(i)
-    if left:
-        raise SystemExit(f"{name}: the template has no {sorted(left)}")
-    return doc
-
-
 def main(out_dir=HERE):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     template = decode(HERE / "templates/Init.bwpreset")
     check_template(template)
-    with TemporaryDirectory() as tmp:
-        for name, recipe in PRESETS.items():
-            src, dst = Path(tmp) / f"{name}.json", out / f"{name}.bwpreset"
-            doc = build(template, name, recipe)
-            src.write_text(json.dumps(doc))
-            subprocess.run([str(PARSER), "from-json", str(src), str(dst)], check=True, capture_output=True)
-            back = decode(dst)
-            if values_of(back) != values_of(doc) or meta_of(back)["preset_name#4830"]["value"] != name:
-                raise SystemExit(f"{name}: the written preset doesn't read back the same")
-            print("built", name)
+    for name, recipe in PRESETS.items():
+        doc = build(template, name, recipe, stored, CHOICES)
+        write(doc, dst := out / f"{name}.bwpreset")
+        back = decode(dst)
+        if values_of(back) != values_of(doc) or meta_of(back)["preset_name#4830"]["value"] != name:
+            raise SystemExit(f"{name}: the written preset doesn't read back the same")
+        print("built", name)
     print("PRESETS_OK")
 
 

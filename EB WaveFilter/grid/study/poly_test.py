@@ -12,15 +12,15 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "source"))
+sys.path.insert(0, str(HERE.parents[1] / "source"))
 import ref  # noqa: E402
 import test_dsp as td  # noqa: E402
 import poly_ref as pr  # noqa: E402
 
 SR = 48000.0
 D = ref.latency(SR)
-TABLES = {"Fat Q Lowpass": td.USER / "Fat Q Lowpass.wt", "LP-BP-HP 12dB": HERE.parent / "tables" / "LP-BP-HP 12dB.wt",
-          "Flanger Sweep": HERE.parent / "tables" / "Flanger Sweep.wt", "Standard Four": td.FACTORY / "Digital/Standard Four.wt"}
+TABLES = {"Fat Q Lowpass": td.USER / "Fat Q Lowpass.wt", "LP-BP-HP 12dB": HERE.parents[1] / "tables" / "LP-BP-HP 12dB.wt",
+          "Flanger Sweep": HERE.parents[1] / "tables" / "Flanger Sweep.wt", "Standard Four": td.FACTORY / "Digital/Standard Four.wt"}
 SMOOTH = ("Fat Q Lowpass", "LP-BP-HP 12dB")
 
 

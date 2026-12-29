@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(HERE.parents[1] / "common")]
 import halfband as hb  # noqa: E402
 from modes import (MODES, CEIL_DB, SAT_BASE, AMOUNT_FULL, DRIVE_MAX, LIM_DB, LIM_LA, LIM_REL, LIM_DELAY, PUNCH_ATT,  # noqa: E402
                    PUNCH_LIM, SMOOTH, GLIDE, OS_FADE, LATENCY, MATCH_TIME, MATCH_GLIDE)

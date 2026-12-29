@@ -1,85 +1,29 @@
 """Runs EB BlackStrip Lite's own Nitro code offline, as C.
 Run: uv run -q --with numpy python test_dsp.py [test ...]   (ends TESTS_OK; needs clang)"""
-import ctypes, math, re, subprocess, sys, tempfile
+import math, sys
 from pathlib import Path
 import numpy as np
 from spec import LATENCY, SPEC
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "common"))
+from nitro_c import Unit  # noqa: E402
+
 SR = 48000
 CEIL = 10 ** (-0.1 / 20)
 DECS = [(d[7], d[4]) for d in SPEC["decimals"]]
 PORTS = DECS + [(c[5], c[3]) for c in SPEC["choices"]] + [(t[4], int(t[2])) for t in SPEC["toggles"]]
 NAMES = [p[0] for p in PORTS]
 fails = []
-
-
-def to_c(src):
-    """As EB Enhance's test_dsp.py: clang's vector types do f32<2> arithmetic as Nitro does."""
-    s = re.sub(r"//[^\n]*", "", src)
-    s = s[s.index("{", s.index("component")) + 1:s.rindex("}")]
-    s = re.sub(r"audio_inport in;", "static f2 in;", s)
-    s = re.sub(r"audio_outport out;", "static f2 out;", s)
-    s = re.sub(r"(audio_inport|audio_outport|value_inport) ", "static ", s)
-    s = s.replace("EC.samplerate", "SRATE")
-    s = re.sub(r"f32<(2?)>\[(\d+)\] (\w+);", r"static f2 \3[\2];", s)
-    s = re.sub(r"(f32|i32|f64)\[(\d+)\] (\w+);", r"static \1 \3[\2];", s)
-    s = re.sub(r"f32<2?>", "f2", s).replace("f32<4>", "f4")
-    while "cast(" in s:
-        i = s.index("cast(")
-        j, d = i + 5, 1
-        while d:
-            d += {"(": 1, ")": -1}.get(s[j], 0)
-            j += 1
-        e, t = s[i + 5:j - 1].rsplit(",", 1)
-        s = f"{s[:i]}(({t.strip()})({e})){s[j:]}"
-    s = re.sub(r"(disp_[ab]) = <(.*)>;", r"\1 = (f4){\2};", s)
-    s = re.sub(r"<(?=[^\s=])(.*?)(?<=\S)>", r"((f2){\1})", s)
-    s = re.sub(r"(?<![\w.])(\d+\.\d+)", r"\1f", s).replace("bool ", "int ")
-    s = re.sub(r"\breset\s*\{", "void reset_(void) {", s)
-    s = re.sub(r"\bprocess\s*\{", "void process_(void) {", s)
-    out, depth = [], 0
-    for ln in s.split("\n"):
-        if depth == 0 and re.match(r"\s*(f32|i32|f64|f2|f4|int) \w+( = .*)?;", ln):
-            ln = "static " + ln.strip()
-        depth += ln.count("{") - ln.count("}")
-        out.append(ln)
-    sets = " ".join(f"{n} = c[{i}];" for i, n in enumerate(NAMES))
-    return ("#include <tgmath.h>\n#include <time.h>\ntypedef float f32; typedef int i32; typedef double f64;\n"
-            "typedef float f2 __attribute__((ext_vector_type(2))); typedef float f4 __attribute__((ext_vector_type(4)));\n"
-            "static float SRATE;\n" + "\n".join(out) + """
-double run(int n, const float *x, const float *c, float sr, float *y, float *d) {
-    SRATE = sr; struct timespec a, b; clock_gettime(CLOCK_MONOTONIC, &a);
-    for (int i = 0; i < n; i++, c += %d) {
-        in = (f2){x[2*i], x[2*i+1]}; %s
-        process_(); y[2*i] = out[0]; y[2*i+1] = out[1];
-        for (int k = 0; k < 4; k++) { d[8*i+k] = display[k]; d[8*i+4+k] = display2[k]; } }
-    clock_gettime(CLOCK_MONOTONIC, &b); return (b.tv_sec - a.tv_sec) + 1e-9 * (b.tv_nsec - a.tv_nsec); }
-""" % (len(NAMES), sets))
-
-
-TMP = Path(tempfile.mkdtemp())
-(TMP / "lite.c").write_text(to_c((HERE / "lite.nitro").read_text()))
-subprocess.run(["clang", "-O2", "-shared", "-fPIC", "-w", "-o", str(TMP / "lite.dylib"), str(TMP / "lite.c")], check=True)
-count = 0
+LITE = Unit((HERE / "lite.nitro").read_text())
+assert {n for n, _ in LITE.controls} == set(NAMES)
 
 
 def run(x, sr=SR, **kw):
     """A fresh device on stereo x. Controls: numbers or one value per sample; *_hz in Hz."""
-    global count
-    count += 1
     assert set(kw) <= set(NAMES), kw
-    lib = TMP / f"l{count}.dylib"
-    lib.write_bytes((TMP / "lite.dylib").read_bytes())
-    fn = ctypes.CDLL(str(lib)).run
-    fn.restype = ctypes.c_double
-    fp = np.ctypeslib.ndpointer(np.float32, flags="C")
-    fn.argtypes = [ctypes.c_int, fp, fp, ctypes.c_float, fp, fp]
-    n = len(x)
-    vals = [(np.log(kw[k]) if k.endswith("_hz") else kw[k]) if k in kw else d for k, d in PORTS]
-    c = np.stack([np.broadcast_to(np.asarray(v, np.float32), n) for v in vals], 1)
-    y, d = np.zeros((n, 2), np.float32), np.zeros((n, 8), np.float32)
-    run.secs = fn(n, np.ascontiguousarray(x, np.float32), np.ascontiguousarray(c, np.float32), sr, y, d)
+    y, d = LITE.run(x, sr, **{k: (np.log(kw[k]) if k.endswith("_hz") else kw[k]) if k in kw else v for k, v in PORTS})
+    run.secs = LITE.secs
     b = d[:, 4:].astype(float)       # unpack display2 as panel.sksl does
     pk, ho = np.round(b[:, 0] * 1048576), np.round(b[:, 2] * 65536)
     lu = lambda f: np.where(f > .0005, f * 80 - 70, -np.inf)
@@ -87,7 +31,6 @@ def run(x, sr=SR, **kw):
     run.held = np.stack([ho // 256, ho % 256], 1) * .1
     run.lufs = np.stack([lu(b[:, 1]), lu(b[:, 3] - np.floor(b[:, 3] + .0005))], 1)
     run.disp = d
-    lib.unlink()
     return y.astype(float)
 
 

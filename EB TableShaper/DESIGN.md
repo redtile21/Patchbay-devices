@@ -71,7 +71,7 @@ sine fold, wrap, quantize; frame 0 the clean line).
 | The cache | 128 Position steps × 2048 points (262144 floats). Each cycle refreshes the steps around Position and walks the rest; a re-read step that differs by >0.01 (±1-point shift tried) means a new table: the others are marked stale and stand-ins are blended until re-read. | EB WaveFilter rev 6 (`ref.py` class `Scan`, `pick`, the stale test) |
 | Spread | The right channel reads Position + Spread. The scan's cycle grows from 4 to 6 windows (L below, walk, L above, R below, walk, R above) when Spread ≠ 0. **Deviation** from WaveFilter's 4-window cycle, because two Positions need refreshing. | new (small change to the copied scan) |
 | Curve lookup | index = (x + 1)/2 × 2047 with x clamped to ±1 (ends held); linear interpolation along the curve and between the two cached steps around Position. The table *is* a piecewise-linear curve, so linear is exact to the data. Position smoothed 10 ms. | the contract above; WigTable `FrameOps.resampleCurve` for the convention |
-| Oversampling | Polyphase IIR half-band pairs (HIIR coefficients), one stage for 2x, cascaded for 4x and 8x. | `patchbay-mods/channel-strip/devices/common/halfband.py`; the cascade from `Patchbay-devices/EB Enhance/source/halfband.py` (its 4x) |
+| Oversampling | Polyphase IIR half-band pairs (HIIR coefficients), one stage for 2x, cascaded for 4x and 8x. | `patchbay-mods/channel-strip/devices/common/halfband.py`; copied to `Patchbay-devices/common`; the cascade from EB Enhance (its 4x) |
 | Latency | The half-band pairs are allpass overall: the dry path runs through a matching pair so Mix stays in phase (as EB Saturation). The device reports one **fixed** latency (the 8x chain's, rounded); 2x and 4x add a short delay to match, so changing Quality never re-triggers delay compensation. Reported with `processing_delay_placeholder_component`. | EB Saturation's dry pair; EB WaveFilter's latency marker (compensated to the sample, its probe 2) |
 | Drive, Bias | Drive 0…+36 dB before the curve; Bias −1…+1 added after drive, before the clamp. | `channel-strip/devices/eb-saturation/spec.py` (same ranges) |
 | DC blocker | One-pole high-pass at 8 Hz after the curve. | `eb-saturation/saturation.nitro` line 628 |
@@ -192,7 +192,7 @@ What the model showed:
 | All 54 tables in `~/dev/WT Wavetables/Waveshaping`, Position swept, Drive +12 dB, Bias 0.2 | finite, under the safety's ceiling |
 
 **Next (milestone 1):** model the scan and cache timing in `ref.py` (copy EB WaveFilter's `Scan`, `Lfo` and the stale
-test), then the Nitro, then `design/nitro_c` (copied from EB WaveFilter) to test the Nitro against `ref.py`.
+test), then the Nitro, then `design/nitro_c` (with the translator in `../common`) to test the Nitro against `ref.py`.
 
 ## Milestone 1 (2026-12-14): the table read and the shaper at 4x
 

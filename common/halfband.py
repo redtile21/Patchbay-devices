@@ -1,5 +1,5 @@
-"""(EB TableShaper's version, Patchbay-devices/EB TableShaper/source/halfband.py: HIIR's designer and the steeper first
-stage COEFS_FIRST added; defaults unchanged, so the older units' code is the same.)
+"""(Written once in patchbay-mods/channel-strip/devices/common and copied to Patchbay-devices/common: tools/shared-code.py.
+HIIR's designer and the steeper first stage COEFS_FIRST came with EB TableShaper; the older units use the defaults.)
 Nitro code for true 2x oversampling with polyphase IIR half-band filters (after Laurent de Soras' HIIR).
 
 The up/down pair is allpass overall (flat level, 3 to 8 samples of delay, more near the top), so a dry path run

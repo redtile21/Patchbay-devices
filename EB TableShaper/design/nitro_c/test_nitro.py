@@ -108,6 +108,29 @@ def t_ref():
         check(f"{name}: {len(cases)} settings", worst < -70, f"worst {worst:.1f} dB vs ref.py at {at}")
 
 
+def t_rates():
+    """The Nitro against ref.process at other sample rates, where every time constant (smoothing, DC blocker, Tone, Auto Gain)
+    has other coefficients; and the level Auto Gain holds is the same at each."""
+    fr = td.fold_table()
+    cache = ref.cache_from_frames(fr)
+    for sr in (44100.0, 96000.0, 192000.0):
+        t = np.arange(int(2.0 * sr)) / sr
+        s = sum(np.sin(2 * np.pi * f * t) for f in (110.0, 164.8, 1277.2)) * 0.2
+        x = np.stack([s, np.roll(s, 37)], 1)
+        worst, at = -999.0, None
+        for c in (dict(position=0.4, drive=12.0, quality=0, autogain=False), dict(position=0.7, drive=6.0, tone=6.0, bias=0.3, quality=1, autogain=False),
+                  dict(position=0.4, drive=18.0, spread=0.3, tone=-6.0, quality=2, autogain=True)):
+            xs = x if c["autogain"] else x[:int(0.4 * sr)]                 # Auto Gain settles over 0.3 s, the rest at once
+            wet, want = device(fr, xs, c, sr=sr)[1], model(cache, xs, sr=sr, **c)[1]
+            k = int((1.7 if c["autogain"] else 0.2) * sr)
+            e = err_db(wet[k:], want[k:])
+            if e > worst:
+                worst, at = e, c
+        lv = td.db(td.rms(wet[k:]) / td.rms(x[k:]))
+        check(f"{sr / 1000:g} kHz: 3 settings", worst < -70, f"worst {worst:.1f} dB vs ref.py at {at}")
+        check(f"{sr / 1000:g} kHz: Auto Gain holds the level", abs(lv) < 1.0, f"{lv:+.2f} dB")
+
+
 def t_clean():
     """A clean table, Mix 50%, each Quality: the output is the input through the pairs (no comb), vs ref.process."""
     x = music()
@@ -488,7 +511,7 @@ def t_autogain():
     check("music after silence: first 32 samples", abs(d) < 1.5, f"{d:+.2f} dB")
 
 
-TESTS = {"ref": t_ref, "steps": t_steps, "clean": t_clean, "switch": t_switch, "late": t_late, "swap": t_swap, "jitter": t_jitter, "loadclick": t_loadclick, "stress": t_stress, "scope": t_scope,
+TESTS = {"ref": t_ref, "rates": t_rates, "steps": t_steps, "clean": t_clean, "switch": t_switch, "late": t_late, "swap": t_swap, "jitter": t_jitter, "loadclick": t_loadclick, "stress": t_stress, "scope": t_scope,
          "mixsteps": t_mixsteps, "rest": t_rest, "finite": t_finite, "autogain": t_autogain, "loadlevel": t_loadlevel}
 
 if __name__ == "__main__":
