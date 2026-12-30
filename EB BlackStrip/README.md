@@ -21,7 +21,7 @@ same way with this mod but don't have the 1.0 look and features. Update Bitwig t
 - **Spectrums stay on the display** in the EQ, De-esser and Visualizer: loud sounds used to run off the top.
 - **EB Limiter:** True Peak now holds the ceiling on bright material too. Masters come out about 0.1 dB quieter with it on.
 - **Presets for single units:** 23 for EB Compressor, EQ, Saturation and Limiter.
-- **Remote control pages** for every EB device, so a controller has the main knobs on page one.
+- **Remote control pages** for the EB devices (EB Sphere not yet), so a controller has the main knobs on page one.
 - **A/B and what each slot remembers** are saved with the project.
 - **The strip's knobs and dropdowns** work right away in a project you open again; before, some or all of them could stay
   unlinked. Changing a slot only ever replaces EB units, never a device you put there yourself.
@@ -143,7 +143,7 @@ also set up the strip's remote control pages. Four units have their own:
 The first three units' presets come out about as loud as the sound went in, so you compare the sound. They are made for tracks
 peaking around -6 dBFS: with quieter or louder tracks, move the Threshold, Drive or Input.
 
-**Remote controls**: every EB device you add opens with its main controls on remote-control pages. To use your own,
+**Remote controls**: every EB device you add (except EB Sphere for now) opens with its main controls on remote-control pages. To use your own,
 change the pages and save them as the device's default.
 
 ## Install
